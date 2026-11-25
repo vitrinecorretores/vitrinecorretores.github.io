@@ -33,11 +33,17 @@ const PILARES = [
   { id: "produtividade", nome: "Produtividade e IA", desc: "rotina, ferramentas, automação, ganhar tempo (onde a Vitrine entra natural)" },
   { id: "bastidores", nome: "Bastidores e humor do corretor", desc: "dores e situações do dia a dia que todo corretor reconhece e marca o colega" },
   { id: "mercado", nome: "Mercado com fonte", desc: "dados reais e verificáveis do mercado imobiliário (nunca inventar número)" },
+  { id: "demonstracao", nome: "Vitrine em ação", desc: "mostrar o produto resolvendo uma dor real: do anúncio do portal ao carrossel pronto, antes e depois de um perfil, imóvel que vira Reels — prático, sem cara de propaganda" },
 ];
+// 25/11/2026 (diagnóstico de marketing): menos posts e mais variados. 3 carrosséis por semana (seg, qua, sex) + 1 Reels no sábado (agente-reels),
+// mistura fixa — metade dicas úteis, 1/4 humor e bastidores, 1/4 demonstração —, convite para testar a Vitrine
+// só em 1 de cada 3 posts (nos outros, uma pergunta fácil de responder) e nenhum assunto repetido em 30 dias.
+const DIAS_DE_POST = [1, 3, 5];                               // 0 = domingo (horário de Fortaleza)
+const UTEIS = ["instagram", "captacao", "vendas", "produtividade", "mercado"];
 const ESTILOS = ["manchete", "post-social", "checklist", "bloco-cor", "minimalista", "editorial", "vibrante"];
 const CORES = ["limao", "amarelo", "laranja", "rosa", "ciano", "menta", "vermelho"];
 const FONTES = ["impacto", "moderna", "futurista", "classica", "amigavel"];
-const SLOTS = ["07:40", "12:10", "18:40", "21:10"];             // horário de Fortaleza
+const SLOTS = ["07:40", "12:10", "18:40", "21:10"];             // horário de Fortaleza (nunca o mesmo do post anterior)
 const FORMULAS = ["numero", "erro", "segredo", "polemica", "promessa", "pergunta"];
 
 // ---------------- utilitários ----------------
@@ -132,6 +138,13 @@ function escolher(obs, campo, opcoes, evitar = []) {
   }
   return melhor;
 }
+// mistura fixa: a cada 4 posts, 1 de humor/bastidores e 1 de demonstração; o resto são dicas úteis (o bandit escolhe qual)
+function pilarDaVez(obs, ultimos) {
+  const ult3 = ultimos.pilares3 || [];
+  if (!ult3.includes("bastidores")) return "bastidores";
+  if (!ult3.includes("demonstracao")) return "demonstracao";
+  return escolher(obs, "pilar", UTEIS, ultimos.pilares);
+}
 function resumoPorCampo(obs, campo) {
   const g = {};
   for (const o of obs) { if (!o[campo]) continue; (g[o[campo]] ||= []).push(o.nota); }
@@ -144,7 +157,7 @@ Público: corretores de imóveis autônomos e pequenas imobiliárias no Brasil (
 Objetivo de negócio: crescer seguidores corretores, alcance e cliques no link da bio (teste grátis). A Vitrine aparece de forma natural, nunca como anúncio: no máximo 1 slide fala dela, e só quando fizer sentido (o CTA final pode convidar a testar).
 Regras: nunca prometa enviar material, checklist, e-book ou mensagem no direct (não existe envio automático): o CTA pede para comentar, salvar, compartilhar e testar a Vitrine pelo link da bio. Nunca invente estatística, lei, taxa ou número como se fosse dado oficial. Nada de tema repetido. Prefira temas específicos e acionáveis a temas genéricos. Responda APENAS com JSON válido.`;
 
-async function planejar(obs, pilar, formula, recentes, rascunhos, palavraGatilho) {
+async function planejar(obs, pilar, formula, recentes, rascunhos, palavraGatilho, assuntos30, comConvite) {
   const top = [...obs].sort((a, b) => b.score - a.score).slice(0, 5).map((o) => ({ capa: o.capa, estilo: o.estilo, horario: o.slot, metricas: o.m && { alcance: o.m.alcance, salvos: o.m.salvamentos, compart: o.m.compartilhamentos, coment: o.m.comentarios, curtidas: o.m.curtidas } }));
   const piores = [...obs].sort((a, b) => a.score - b.score).slice(0, 5).map((o) => o.capa);
   const hoje = new Date(Date.now() + TZ_OFFSET * 3600e3).toISOString().slice(0, 10);
@@ -155,6 +168,8 @@ Fórmula de gancho a testar na capa: ${formula}
 Posts que MAIS performaram (copie o que os faz funcionar, não o tema): ${JSON.stringify(top)}
 Posts que MENOS performaram (evite esse tipo de abordagem): ${JSON.stringify(piores)}
 Capas recentes (NÃO repita tema nem ângulo): ${JSON.stringify(recentes)}
+Assuntos já usados nos últimos 30 dias — PROIBIDO repetir o mesmo assunto, mesmo com outra capa ou outro ângulo (ex.: se já falou de exclusividade, não fale de exclusividade): ${JSON.stringify(assuntos30)}
+${comConvite ? "Este post PODE terminar convidando a testar a Vitrine." : "Este post NÃO fala da Vitrine em nenhum slide: é conteúdo útil puro. O CTA final é uma pergunta fácil de responder nos comentários (ex.: 'qual desses você já viveu? comenta o número')."}
 Rascunhos prontos no estoque (pode usar UM se for claramente o melhor tema para hoje e o pilar; senão ignore): ${JSON.stringify(rascunhos)}
 Palavra-gatilho de comentário configurada na conta: "${palavraGatilho}" (use no CTA para gerar comentários).
 Responda no formato:
@@ -169,7 +184,7 @@ const SISTEMA_EDITOR = `Você é o editor-chefe de um perfil de Instagram que vi
 Nunca prometa enviar material, checklist ou mensagem no direct; remova essas promessas se existirem. Regras do formato (inegociáveis): título da capa com 4 a 6 palavras; demais títulos com 3 a 5 palavras; 1 ou 2 palavras de impacto entre *asteriscos* em cada título (nunca o título inteiro); corpo com no máximo 2 frases curtas; capa termina o corpo com "Arrasta pro lado →"; penúltimo slide salvável; último slide é CTA específico. Nunca invente dados. Português do Brasil, tom de corretor experiente falando com colega.
 Responda APENAS com JSON válido.`;
 
-async function editar(slides, capasAlt, plano, palavraGatilho) {
+async function editar(slides, capasAlt, plano, palavraGatilho, comConvite) {
   return ia(SISTEMA_EDITOR, `Tema: ${plano.assunto}
 Carrossel (JSON): ${JSON.stringify(slides)}
 Capas alternativas sugeridas: ${JSON.stringify(capasAlt)}
@@ -177,7 +192,7 @@ Palavra-gatilho para o CTA: "${palavraGatilho}"
 Tarefas:
 1. Escolha a capa mais forte para PARAR O SCROLL de um corretor: 0 = a capa atual do slide 1, 1 e 2 = as alternativas.
 2. Corrija só o que quebrar as regras (tamanho dos títulos, asteriscos, CTA sem a palavra-gatilho). Não reescreva o que já está bom.
-3. Escreva a legenda: 1ª linha = gancho forte (diferente da capa, até 12 palavras); 2–4 linhas curtas de valor; pedido para salvar e mandar para um corretor amigo; CTA para comentar "${palavraGatilho}"; convite para testar grátis no link da bio; 6 a 8 hashtags de nicho de corretor (#corretordeimoveis #corretor #mercadoimobiliario ...). Até 1.200 caracteres.
+3. Escreva a legenda: 1ª linha = gancho forte (diferente da capa, até 12 palavras); 2–4 linhas curtas de valor; pedido para salvar e mandar para um corretor amigo; ${comConvite ? `CTA para comentar "${palavraGatilho}" e convite para testar grátis no link da bio` : "uma pergunta fácil de responder nos comentários, SEM falar da Vitrine, SEM link e SEM 'quer fazer posts assim' (remova também qualquer slide que fale da Vitrine)"}; 6 a 8 hashtags de nicho de corretor (#corretordeimoveis #corretor #mercadoimobiliario ...). Até 1.200 caracteres.
 Formato: {"capa_idx": 0, "slides": [{"tag":"...","titulo":"...","corpo":"..."}], "legenda": "..."}`, 3500);
 }
 
@@ -206,14 +221,15 @@ function proximosHorarios(qtd, slotsPreferidos, ocupados) {
 // ---------------- execução ----------------
 async function criarUmPost(ctx, horario) {
   const { obs, token, templates, profile, assinaturaStatus, palavraGatilho, ultimos } = ctx;
-  const pilar = escolher(obs, "pilar", PILARES.map((p) => p.id), ultimos.pilares);
+  const pilar = pilarDaVez(obs, ultimos);
   const formula = escolher(obs, "formula", FORMULAS, ultimos.formulas);
-  const estilo = escolher(obs, "estilo", ESTILOS, ultimos.estilos.slice(0, 1));
+  const estilo = escolher(obs, "estilo", ESTILOS, ultimos.estilos);   // não repete nenhum dos 3 últimos visuais
   const cor = escolher(obs, "cor", CORES, ultimos.cores.slice(0, 1));
   const fonte = escolher(obs, "fonte", FONTES);
   log("teste escolhido:", { pilar, formula, estilo, cor, fonte, horario: horario.slot });
 
-  const plano = await planejar(obs, pilar, formula, ctx.recentes, ctx.rascunhos, palavraGatilho);
+  const comConvite = pilar === "demonstracao" || ctx.postsSemConvite >= 2;
+  const plano = await planejar(obs, pilar, formula, ctx.recentes, ctx.rascunhos, palavraGatilho, ctx.assuntos30, comConvite);
   log("plano:", plano);
 
   let slides, capasAlt = [], carrosselId = null;
@@ -221,10 +237,14 @@ async function criarUmPost(ctx, horario) {
     const { data: sl } = await db.from("slides").select("tag, titulo, corpo, ordem").eq("carrossel_id", plano.rascunho_id).order("ordem");
     slides = sl;   // reaproveita o texto do rascunho; o post sai como carrossel novo (o rascunho fica intacto)
   } else {
-    const g = await funcao(token, "gerar-conteudo", { origem: "custom", dados: { assunto: plano.assunto, categoria: plano.categoria }, direcionamento: String(plano.direcionamento || "").slice(0, 300) });
+    let g;
+    for (let t = 0; ; t++) {   // a IA às vezes responde num formato inesperado: tenta mais 1 vez antes de desistir
+      try { g = await funcao(token, "gerar-conteudo", { origem: "custom", dados: { assunto: plano.assunto, categoria: plano.categoria }, direcionamento: String(plano.direcionamento || "").slice(0, 300) }); break; }
+      catch (e) { if (t >= 1 || !/formato inesperado|503|tente|tenta/i.test(e.message)) throw e; log("gerar-conteudo falhou, tentando de novo:", e.message); await new Promise((ok) => setTimeout(ok, 5000)); }
+    }
     slides = g.slides; capasAlt = g.capas_alternativas || [];
   }
-  const ed = await editar(validarSlides(slides), capasAlt, plano, palavraGatilho);
+  const ed = await editar(validarSlides(slides), capasAlt, plano, palavraGatilho, comConvite);
   slides = validarSlides(ed.slides || slides);
   const capaIdx = [0, 1, 2].includes(ed.capa_idx) ? ed.capa_idx : 0;
   if (capaIdx > 0 && capasAlt[capaIdx - 1]) slides[0].titulo = capasAlt[capaIdx - 1];
@@ -281,7 +301,7 @@ async function criarUmPost(ctx, horario) {
   if (es) throw es;
   const { error: ea } = await db.from("carrosseis").update({ status: "agendado", data_agendada: horario.iso, erro_publicacao: null, instagram_contas_ids: [ctx.contaId] }).eq("id", carrosselId);
   if (ea) throw ea;
-  await db.from("marketing_experimentos").upsert({ carrossel_id: carrosselId, corretor_id: UID, pilar, formula, estilo, cor, fonte, slot: horario.slot, assunto: plano.assunto, por_que: plano.por_que }, { onConflict: "carrossel_id" });
+  await db.from("marketing_experimentos").upsert({ carrossel_id: carrosselId, corretor_id: UID, pilar, formula, estilo, cor, fonte, slot: horario.slot, assunto: plano.assunto, por_que: (comConvite ? "[convite] " : "") + (plano.por_que || "") }, { onConflict: "carrossel_id" });
   log(`agendado ${carrosselId} para ${horario.iso} — "${semMarcas(slides[0].titulo)}"`);
   return { carrosselId, capa: semMarcas(slides[0].titulo) };
 }
@@ -290,6 +310,8 @@ async function main() {
   // confere a chave antes de tudo: erro claro em vez de vários 401
   const { error: eChave } = await db.from("templates").select("id").limit(1);
   if (eChave) throw new Error(`O Supabase recusou a SUPABASE_SERVICE_ROLE_KEY (${eChave.message}). Cole de novo a chave "service_role" (ou a "Secret key" sb_secret_...) usando o botão de copiar.`);
+  const diaSemana = new Date(Date.now() + TZ_OFFSET * 3600e3).getUTCDay();
+  if (!SIMULAR && !DIAS_DE_POST.includes(diaSemana)) { log("hoje não é dia de post (carrossel só seg, qua e sex; Reels no sábado) — nada a fazer."); return; }
   // várias tentativas por dia (o agendador do GitHub atrasa ou pula horários): só cria se ainda não criou hoje
   if (!SIMULAR) {
     const { data: hoje } = await db.from("marketing_experimentos").select("carrossel_id, carrosseis!inner(status)")
@@ -311,7 +333,11 @@ async function main() {
   ]);
   if (!conta) throw new Error("Instagram da Vitrine desconectado — reconecte no painel antes de o agente publicar.");
   const { data: regra } = await db.from("ig_comentario_regras").select("palavra_gatilho").eq("conta_id", conta.id).maybeSingle();
-  const { data: exps } = await db.from("marketing_experimentos").select("pilar, formula, estilo, cor, created_at").eq("corretor_id", UID).order("created_at", { ascending: false }).limit(3);
+  const { data: exps } = await db.from("marketing_experimentos").select("pilar, formula, estilo, cor, slot, assunto, por_que, formato, created_at").eq("corretor_id", UID).order("created_at", { ascending: false }).limit(40);
+  const feed = (exps || []).filter((e) => e.formato !== "reels");
+  const desde30 = Date.now() - 30 * 86400e3;
+  let postsSemConvite = 0;
+  for (const e of feed) { if (String(e.por_que || "").startsWith("[convite]")) break; postsSemConvite++; }
 
   const capa = (c) => semMarcas(((c.slides || []).sort((a, b) => a.ordem - b.ordem)[0] || {}).titulo);
   const ctx = {
@@ -320,14 +346,16 @@ async function main() {
     palavraGatilho: regra?.palavra_gatilho || "QUERO",
     recentes: (recentesCar || []).filter((c) => c.status !== "rascunho").slice(0, 40).map(capa),
     rascunhos: (recentesCar || []).filter((c) => c.status === "rascunho").slice(0, 30).map((c) => ({ id: c.id, capa: capa(c) })),
-    ultimos: { pilares: (exps || []).map((e) => e.pilar).slice(0, 2), formulas: (exps || []).map((e) => e.formula).slice(0, 1), estilos: (exps || []).map((e) => e.estilo), cores: (exps || []).map((e) => e.cor) },
+    ultimos: { pilares: feed.map((e) => e.pilar).slice(0, 2), pilares3: feed.map((e) => e.pilar).slice(0, 3), formulas: feed.map((e) => e.formula).slice(0, 1), estilos: feed.map((e) => e.estilo).slice(0, 3), cores: feed.map((e) => e.cor).slice(0, 3), slot: feed[0]?.slot || null },
+    assuntos30: feed.filter((e) => new Date(e.created_at).getTime() > desde30).map((e) => e.assunto).filter(Boolean),
+    postsSemConvite,
   };
   log(`histórico: ${obs.length} posts com métricas`, { estilo: resumoPorCampo(obs, "estilo"), horario: resumoPorCampo(obs, "slot") });
 
   // horários: o bandit ordena os slots pelo desempenho e testa os pouco usados
   const slotsOrdem = [];
   const restantes = [...SLOTS];
-  while (restantes.length) { const s = escolher(obs, "slot", restantes); slotsOrdem.push(s); restantes.splice(restantes.indexOf(s), 1); }
+  while (restantes.length) { const s = escolher(obs, "slot", restantes, ctx.ultimos.slot ? [ctx.ultimos.slot] : []); slotsOrdem.push(s); restantes.splice(restantes.indexOf(s), 1); }
   const horarios = proximosHorarios(POSTS_POR_DIA, slotsOrdem, (agendados || []).map((a) => a.data_agendada));
   if (!horarios.length) { log("já há posts agendados nos próximos horários — nada a fazer hoje."); return; }
 

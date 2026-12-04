@@ -3690,7 +3690,7 @@
   }
 
   // formatos que mais viralizam no Instagram: o corretor toca no botão e a IA segue a instrução (vai junto no direcionamento)
-  var FORMATOS_VIRAIS = [
+  var FORMATOS_VIRAIS = [   // lista fixa de reserva; a real vem do banco (aplicarFormatosDoBanco)
     { nome: "🔥 Gancho polêmico", txt: "Comece com uma afirmação forte e polêmica (sem mentir) que faça a pessoa parar de rolar; depois explique." },
     { nome: "❌ Erro comum", txt: "Formato 'erros que custam caro': cada slide é um erro comum e como evitar." },
     { nome: "🔢 Lista numerada", txt: "Lista numerada (ex.: 5 coisas que...), um item por slide, título curto e direto." },
@@ -3705,6 +3705,13 @@
     { nome: "📖 História real", txt: "Conte em formato de história curta de um cliente (sem nomes reais), com começo, problema e solução." },
     { nome: "🎯 Pra quem é", txt: "Fale direto com um público específico logo no título (ex.: 'Se você ganha até X...' ou 'Se você vai comprar o 1º imóvel...')." }
   ];
+  // troca a lista fixa pelos formatos do banco (🔥 = em alta agora). Se o banco não responder, fica a lista fixa.
+  function aplicarFormatosDoBanco(rows) {
+    if (!Array.isArray(rows) || !rows.length) return;
+    FORMATOS_VIRAIS = rows.map(function (r) {
+      return { nome: (r.em_alta ? "🔥 " : "") + (r.emoji ? r.emoji + " " : "") + r.nome, txt: r.chip, slug: r.slug, tpl: r.template_sugerido || "" };
+    });
+  }
   // junta ou tira a instrução do formato no texto do direcionamento
   function alternarFormato(texto, instrucao) {
     texto = String(texto || "");
@@ -3868,6 +3875,11 @@
       var alts = (resp.capas_alternativas || []).filter(function (x) { return typeof x === "string" && x.trim(); }).slice(0, 2);
       wizard.ganchos = alts.length ? [wizard.slides[0].titulo].concat(alts) : null;
       wizard.ganchoIdx = 0;
+      // formato viral usado pela IA (escolhido pelo corretor ou o melhor entre os "em alta") e o modelo visual que combina
+      wizard.formatoNome = resp.formato_nome || "";
+      wizard.tplIA = resp.template_sugerido || "";
+      if (wizard.tplIA && findTemplateBySlug(wizard.tplIA) && (!TPL_ESTRUTURA[wizard.tplIA] || textoCombina(wizard.tplIA))) wizard.templateSlug = wizard.tplIA;
+      if (wizard.formatoNome) toast("Formato viral usado: " + wizard.formatoNome);
       area.querySelector(".gen-empty p").textContent = "Texto pronto. Buscando fotos reais em alta resolução pra cada slide…";
       // imóvel com fotos próprias: usa as fotos do corretor nos slides (na ordem), o resto vem do banco de fotos
       if (origem === "imovel") {
@@ -3935,9 +3947,12 @@
     renderMarcaWizard();
     var visiveis = state.templates.filter(tplVisivel);
     var combinam = visiveis.filter(function (t) { return TPL_ESTRUTURA[t.slug] && textoCombina(t.slug); });
+    // modelo indicado pelo formato viral que a IA usou vem primeiro na sugestão
+    var tIA = wizard.tplIA && visiveis.filter(function (t) { return t.slug === wizard.tplIA && (!TPL_ESTRUTURA[t.slug] || textoCombina(t.slug)); })[0];
+    if (tIA) combinam = [tIA].concat(combinam.filter(function (t) { return t !== tIA; }));
     var ordem = combinam.concat(visiveis.filter(function (t) { return combinam.indexOf(t) < 0; }));
     if (TPL_ESTRUTURA[wizard.templateSlug] && !textoCombina(wizard.templateSlug)) wizard.templateSlug = "minimalista";   // modelo que não combina não fica escolhido
-    var sug = combinam.length ? '<div class="tpl-sugestao">💡 <b>Sugestão:</b> o texto gerado combina com o modelo <b>' + escapeHtml(combinam[0].nome) + '</b>' +
+    var sug = combinam.length ? '<div class="tpl-sugestao">💡 <b>Sugestão:</b> ' + (tIA && combinam[0] === tIA && wizard.formatoNome ? 'o formato viral <b>' + escapeHtml(wizard.formatoNome) + '</b> fica melhor no modelo' : 'o texto gerado combina com o modelo') + ' <b>' + escapeHtml(combinam[0].nome) + '</b>' +
       (wizard.templateSlug !== combinam[0].slug ? ' <button type="button" class="btn btn-primary btn-sm" data-usar-tpl="' + combinam[0].slug + '">Usar</button>' : ' ✓') + '</div>' : "";
     document.getElementById("tpl-grid").innerHTML = sug + ordem.map(function (t) {
       var est = TPL_ESTRUTURA[t.slug], ok = !est || textoCombina(t.slug);
@@ -4868,8 +4883,11 @@
       DB.select("assinaturas", "select=*&corretor_id=eq." + uid + "&status=in.(trial,ativa)&limit=1"),
       DB.select("instagram_contas", "select=*&corretor_id=eq." + uid + "&status=eq.ativo&order=connected_at.asc"),
       DB.select("autoreply_config", "select=*&corretor_id=eq." + uid + "&limit=1"),
-      DB.select("carrosseis", "select=*,slides(*)&corretor_id=eq." + uid + "&order=created_at.desc")
+      DB.select("carrosseis", "select=*,slides(*)&corretor_id=eq." + uid + "&order=created_at.desc"),
+      // 04/12/2026: formatos virais vêm do banco (atualizados toda semana pela tarefa "Radar de formatos virais")
+      DB.select("formatos_virais", "select=slug,emoji,nome,chip,em_alta,peso,template_sugerido&ativo=eq.true&order=em_alta.desc,peso.desc").catch(function () { return null; })
     ]);
+    aplicarFormatosDoBanco(results[8]);
     state.planos = results[0] || [];
     carregarVagasBlackFriday().then(function () {   // atualiza "restam X vagas" na tela de planos
       var tela = document.getElementById("plan-grid");

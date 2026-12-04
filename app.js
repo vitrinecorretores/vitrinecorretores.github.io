@@ -5,8 +5,8 @@
      CONFIG
   ============================================================ */
   var SUPABASE_URL = "https://qbfmozumntequvecttfs.supabase.co";
-  // enquanto a Meta não aprova a publicação automática, quem não tem Instagram conectado só usa "postar pelo app" (troque pra true quando aprovar)
-  var IG_API_LIBERADA = false;
+  // 04/12/2026: Meta aprovou instagram_business_basic + content_publish e o app está publicado — publicação automática liberada
+  var IG_API_LIBERADA = true;
   var GOOGLE_CLIENT_ID = "808533432764-ptcigd0vdfrl02v49qvm94iii44gvorn.apps.googleusercontent.com";
   var SUPABASE_KEY = "sb_publishable_xXZFK2Pzq7MHsMv2f_iISw_yriYjMvv";
   var FN_URL = SUPABASE_URL + "/functions/v1/gerar-conteudo";

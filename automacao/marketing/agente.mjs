@@ -16,7 +16,7 @@ const UID = "f13c2703-8848-485a-ae60-97e139a2b0a6";          // conta @vitrineco
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://qbfmozumntequvecttfs.supabase.co";
 const ANON_KEY = process.env.SUPABASE_ANON_KEY || "sb_publishable_xXZFK2Pzq7MHsMv2f_iISw_yriYjMvv";   // chave pública do app
 const SERVICE = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim().replace(/^["']|["']$/g, "");
-const MODELO = process.env.MODELO_IA || "claude-sonnet-4-5";
+const MODELO = process.env.MODELO_IA || "claude-sonnet-5-5";   // 04/12/2026: claude-sonnet-4-5 foi aposentado em 30/11/2026
 const POSTS_POR_DIA = Math.max(1, Math.min(3, +(process.env.POSTS_POR_DIA || 1)));
 const SIMULAR = process.env.MODO === "simular";
 const TZ_OFFSET = -3;                                           // Fortaleza (sem horário de verão)

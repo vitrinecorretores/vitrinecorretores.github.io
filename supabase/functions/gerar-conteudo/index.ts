@@ -241,7 +241,7 @@ Deno.serve(async (req: Request) => {
           "anthropic-version": "2023-06-01",
         },
         body: JSON.stringify({
-          model: "claude-sonnet-4-5",
+          model: "claude-sonnet-5-5",   // 04/12/2026: claude-sonnet-4-5 foi aposentado em 30/11/2026
           max_tokens: maxTokens,
           // cache de prompt: o texto fixo de instruções sai mais barato nas chamadas seguintes (5 min)
           system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
@@ -271,12 +271,13 @@ Deno.serve(async (req: Request) => {
       }
       const rj = await r.json();
       resolverAlertasIA();
-      const txt = rj.content?.[0]?.text ?? "";
+      // modelos novos podem devolver outros blocos antes do texto (ex.: raciocínio): junta só os blocos de texto
+      const txt = (Array.isArray(rj.content) ? rj.content : []).filter((b: any) => b?.type === "text").map((b: any) => b.text ?? "").join("");
       try {
         const m = txt.match(/\{[\s\S]*\}/);
         return { parsed: JSON.parse(m ? m[0] : txt) };
       } catch (e) {
-        console.error("gerar-conteudo: JSON inválido (stop_reason=" + rj.stop_reason + ", " + txt.length + " chars):", (e as Error).message);
+        console.error("gerar-conteudo: JSON inválido (stop_reason=" + rj.stop_reason + ", " + txt.length + " chars, blocos=" + (Array.isArray(rj.content) ? rj.content.map((b: any) => b?.type).join(",") : "?") + "):", (e as Error).message);
         return { erroFormato: true };
       }
     }

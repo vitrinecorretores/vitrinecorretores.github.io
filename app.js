@@ -447,7 +447,8 @@
   }
 
   /* ---------------- promoção de lançamento ---------------- */
-  // 30% off no 1º mês do plano mensal para NOVOS assinantes — desconto fixo, sem prazo nem contagem regressiva
+  // 04/12/2026: preços da Black Friday viraram o preço normal (tabela planos). Não há mais desconto de 1º mês;
+  // os elementos [data-promo] da landing agora anunciam o preço fixo de R$ 29,90/mês.
   // (escolha do dono: nada de "acaba hoje" falso). O desconto real é aplicado no servidor (stripe-checkout).
   // Pra fazer uma rodada com prazo de verdade no futuro, é só colocar uma data aqui (e a mesma no stripe-checkout).
   var PROMO_FIM = null;
@@ -485,6 +486,7 @@
     precos: { "pro": [29.90, 299], "starter": [29.90, 299], "imob-5": [137.90, 1379], "imob-10": [245.90, 2459], "imob-30": [615.90, 6159] },
     porNome: { "Vitrine": "pro", "Imobiliária 5": "imob-5", "Imobiliária 10": "imob-10", "Imobiliária 30": "imob-30" }
   };
+  var PIX_PRECO = 49.90;   // 1 mês avulso no Pix, preço normal desde 04/12/2026 (stripe-checkout: PIX_PRECO)
   var bfVagasRestantes = null;   // preenchido pelo servidor (stripe-checkout, acao status_promo) quando logado
   function bfAtiva() { var t = Date.now(); return t >= BLACK_FRIDAY.inicio.getTime() && t < BLACK_FRIDAY.fim.getTime() && bfVagasRestantes !== 0; }
   function bfPreco(slug, periodo) { var p = BLACK_FRIDAY.precos[slug]; return p ? (periodo === "anual" ? p[1] : p[0]) : null; }
@@ -4645,7 +4647,7 @@
 
     var promoHtml = bfAtiva()
       ? '<div class="promo-plano" style="grid-column:1/-1;"><b>Black Friday:</b> preço travado por 12 meses, aplicado automaticamente no pagamento. Até 30/11' + (bfVagasRestantes != null ? ' · restam <b>' + bfVagasRestantes + ' vagas</b>' : ' · só os 50 primeiros') + '.</div>'
-      : (promoAtiva() && Date.now() >= BLACK_FRIDAY.fim.getTime() ? '<div class="promo-plano" style="grid-column:1/-1;"><b>Oferta para novos assinantes:</b> 30% off no 1º mês do plano mensal, aplicado automaticamente no pagamento.</div>' : "");
+      : '<div class="promo-plano" style="grid-column:1/-1;"><b>Preço fixo:</b> R$ 29,90/mês no plano Vitrine, sem reajuste depois do 1º mês. Teste 7 dias grátis antes de assinar.</div>';
     document.getElementById("plan-grid").innerHTML = promoHtml +
       '<div class="toggle-period" style="grid-column:1/-1;">' +
       '<button data-period="mensal" class="' + (planPeriod === "mensal" ? "active" : "") + '">Assinatura mensal</button>' +
@@ -4678,7 +4680,7 @@
           '<ul class="plan-feats">' + (p.recursos || []).map(function (f) { return '<li>' + ICONS.check + escapeHtml(f) + '</li>'; }).join("") + '</ul>' +
           '<button class="btn ' + (p.destaque ? "btn-primary" : "btn-2") + '" style="width:100%;justify-content:center;" data-subscribe="' + escapeHtml(p.id) + '" ' + (isCurrent ? "disabled" : "") + '>' + (isCurrent ? "Plano atual" : "Assinar " + escapeHtml(p.nome)) + '</button></div>';
       }).join("") +
-      '<div class="plan-card"><h3>50+ corretores</h3><div class="plan-price mono">' + (bfAtiva() ? '<s style="opacity:.5;font-size:.6em;margin-right:6px;">R$ 59,90</s>R$ 18,90' : "R$ 59,90") + ' <span>/corretor</span></div>' +
+      '<div class="plan-card"><h3>50+ corretores</h3><div class="plan-price mono">' + "R$ 18,90" + ' <span>/corretor</span></div>' +
       '<ul class="plan-feats"><li>' + ICONS.check + 'Rede ou imobiliária grande</li><li>' + ICONS.check + 'Tudo do Pro para cada corretor</li><li>' + ICONS.check + 'Condição sob medida</li></ul>' +
       '<a class="btn btn-2" style="width:100%;justify-content:center;text-decoration:none;" href="mailto:' + SUPORTE_EMAIL + '?subject=' + encodeURIComponent("Plano 50+ corretores") + '">Falar com a Vitrine</a></div>' : "";
     qsa("[data-period]").forEach(function (b) { b.addEventListener("click", function () { planPeriod = b.dataset.period; renderPlano(); }); });
@@ -4733,7 +4735,7 @@
     var pro = state.planos.filter(function (p) { return p.tipo === "individual" && p.slug === "pro"; })[0] || state.planos.filter(function (p) { return p.tipo === "individual"; })[0];
     if (!pro) return "";
     var bf = bfAtiva() || Date.now() < BLACK_FRIDAY.fim.getTime() && Date.now() >= BLACK_FRIDAY.inicio.getTime();
-    var valor = bf ? BLACK_FRIDAY.pix : Number(pro.preco_mensal);
+    var valor = PIX_PRECO; bf = false;   // 04/12/2026: Pix de 1 mês fixo em R$ 49,90 (igual ao stripe-checkout)
     return '<div class="plan-card" style="border-style:dashed;">' +
       (bf ? '<span class="badge">Black Friday</span>' : "") +
       '<h3>💠 Sem assinatura: 1 mês no Pix</h3>' +
@@ -4764,7 +4766,7 @@
 
   function precoHtml(p, preco) {
     var bf = bfAtiva() ? bfPreco(p.slug, planPeriod) : null;
-    return bf ? '<s style="opacity:.5;font-size:.6em;margin-right:6px;">' + fmtBRL(preco) + '</s>' + fmtBRL2(bf) : fmtBRL(preco);
+    return bf ? '<s style="opacity:.5;font-size:.6em;margin-right:6px;">' + fmtBRL(preco) + '</s>' + fmtBRL2(bf) : fmtBRL2(preco);   // fmtBRL2: mostra centavos (R$ 29,90)
   }
 
   function renderCheckout() {

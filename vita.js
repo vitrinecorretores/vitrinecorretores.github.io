@@ -35,7 +35,7 @@
         "Vale até 30/11 e só para os 50 primeiros" + (typeof vagas === "number" ? " (restam " + vagas + " vagas)" : "") + ". O desconto entra sozinho no pagamento, e antes disso você ainda tem 7 dias grátis." +
         (V.bfPix ? " Prefere não assinar? Também dá pra pagar **1 mês no Pix por " + V.fmtBRL2(V.bfPix) + "**, sem renovação automática." : "");
     }
-    return "O plano Vitrine custa **" + cheioM + "/mês** ou " + cheioA + "/ano (2 meses grátis). Na primeira assinatura do mensal você ganha 30% de desconto no 1º mês, e antes de assinar tem 7 dias grátis. Se preferir não assinar, dá pra pagar 1 mês no Pix por " + cheioM + ", sem renovação automática.";
+    return "O plano Vitrine custa **" + V.fmtBRL2(pro.preco_mensal) + "/mês** ou " + V.fmtBRL2(pro.preco_anual) + "/ano (2 meses grátis), preço fixo, sem reajuste depois do 1º mês. Antes de assinar você tem 7 dias grátis. Se preferir não assinar, dá pra pagar 1 mês no Pix por R$ 49,90, sem renovação automática.";
   }
 
   // dúvidas comuns: resposta pronta (grátis, instantânea)

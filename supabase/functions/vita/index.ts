@@ -2,6 +2,7 @@
 // Barato de propósito: Claude Haiku, resposta curta, prompt em cache, histórico curto,
 // limite de 30 perguntas por corretor por dia. Nunca inventa número: preços vêm da tabela planos.
 // 04/11/2026: conhece a promoção em vigor (Black Friday até 30/11; fora dela, 30% no 1º mês) — mesmas regras do stripe-checkout.
+// 04/12/2026: os preços da Black Friday viraram o preço normal (tabela planos), sem desconto de 1º mês. Pix de 1 mês: R$ 49,90.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || "*";
@@ -14,6 +15,7 @@ const BF_INICIO = Date.parse("2026-11-04T00:00:00-03:00");
 const BF_FIM = Date.parse("2026-12-01T00:00:00-03:00");
 const BF_VAGAS = 50;
 const PIX_BF = 49.90;   // 1 mês avulso no Pix na Black Friday — igual ao stripe-checkout
+const PIX_PRECO = 49.90; // 1 mês avulso no Pix, preço normal desde 04/12/2026 — igual ao stripe-checkout
 const BF_PRECOS: Record<string, [number, number]> = { "pro": [29.90, 299], "imob-5": [137.90, 1379], "imob-10": [245.90, 2459], "imob-30": [615.90, 6159] };
 const brl = (v: number) => "R$ " + (Number.isInteger(v) ? v.toLocaleString("pt-BR") : v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
@@ -47,7 +49,7 @@ function textoPromocao(planos: { slug: string; nome: string; preco_mensal: numbe
     }).join("\n");
     return `\n\nPROMOÇÃO EM VIGOR — BLACK FRIDAY (até 30/11 às 23:59, só para as ${BF_VAGAS} primeiras assinaturas; restam ${BF_VAGAS - vagasUsadas} vagas):\n${linhas}\nO desconto é aplicado automaticamente no pagamento (tela Plano). Depois dos 12 meses (ou do 1º ano no anual) a cobrança volta ao preço normal. Quando perguntarem de preço, diga primeiro o preço da Black Friday e o prazo.\nPIX DE 1 MÊS NA BLACK FRIDAY (até 30/11, não conta nas vagas): ${brl(PIX_BF)} por 30 dias de acesso, pagamento único, sem renovação. Depois de 30/11 o mês no Pix volta ao preço mensal normal.`;
   }
-  return `\n\nPROMOÇÃO EM VIGOR: 30% de desconto no 1º mês do plano mensal, só na primeira assinatura, aplicado automaticamente no pagamento.\nPIX DE 1 MÊS: preço mensal normal do plano, por 30 dias de acesso, pagamento único, sem renovação.`;
+  return `\n\nPREÇO FIXO: os valores acima são o preço normal, sem reajuste depois do 1º mês e sem cupom de desconto. Não existe mais desconto de 30% no 1º mês nem Black Friday.\nPLANO 50+ CORRETORES: R$ 18,90 por corretor/mês, condição sob medida (falar com vitrinecorretor@gmail.com).\nPIX DE 1 MÊS: ${brl(PIX_PRECO)} por 30 dias de acesso do plano Vitrine, pagamento único, sem renovação.`;
 }
 
 Deno.serve(async (req) => {

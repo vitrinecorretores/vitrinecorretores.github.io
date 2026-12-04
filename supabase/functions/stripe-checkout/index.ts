@@ -1,6 +1,6 @@
 // POST { plano_id, periodo: "mensal" | "anual", forma?: "pix" } → { url }
 // forma "pix" (04/11/2026): pagamento ÚNICO de 1 mês (30 dias de acesso), sem renovação automática, só plano individual.
-//   Black Friday: R$ 49,90; fora dela: preço mensal cheio da tabela planos. O webhook soma 30 dias ao acesso
+//   Desde 04/12/2026: R$ 49,90 fixo (PIX_PRECO). O webhook soma 30 dias ao acesso
 //   e a função SQL expirar_pix() (pg_cron, de hora em hora) encerra o acesso quando os 30 dias acabam.
 // Cria uma Checkout Session (assinatura recorrente em BRL) e devolve a URL hospedada do Stripe.
 // O preço vem da tabela `planos` no servidor — o cliente nunca manda valor.
@@ -10,10 +10,13 @@ import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 // ---- utilitários (copiados de _shared/util.ts) ----
 const APP_URL = Deno.env.get("APP_URL") ?? "https://evandrotorresrj-prog.github.io/vitrine/";
 
+// CORS restrito ao domínio do app (mesma secret ALLOWED_ORIGIN das outras funções)
+const ORIGEM_PERMITIDA = Deno.env.get("ALLOWED_ORIGIN") ?? "https://evandrotorresrj-prog.github.io";
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": ORIGEM_PERMITIDA,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+  "Vary": "Origin",
 };
 
 function json(body: unknown, status = 200) {
@@ -45,9 +48,10 @@ function handle(fn: (req: Request) => Promise<Response>) {
     if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
     try { return await fn(req); }
     catch (e) {
-      const status = e instanceof HttpError ? e.status : 500;
       console.error(e);
-      return json({ error: (e as Error).message ?? "Erro interno." }, status);
+      // mensagens de HttpError são escritas por nós pra o usuário; qualquer outro erro (Stripe, banco) fica só no log
+      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      return json({ error: "Erro interno. Tente novamente em instantes." }, 500);
     }
   };
 }
@@ -56,7 +60,11 @@ function handle(fn: (req: Request) => Promise<Response>) {
 
 const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!);
 
-// ---- promoções ----
+// ---- preços ----
+// 04/12/2026 (decisão do dono): os preços da Black Friday viraram o preço NORMAL e definitivo, gravados na tabela
+// planos (Vitrine R$ 29,90/mês ou R$ 299/ano; Imobiliária 5/10/30: R$ 137,90 / R$ 245,90 / R$ 615,90 por mês).
+// Não há mais cupom: nem Black Friday nem 30% no 1º mês. Pix de 1 mês: PIX_PRECO (R$ 49,90).
+// Histórico (desligado):
 // Black Friday 2026 (horário de Fortaleza): de 04/11 até 30/11 23:59, para todos os planos pagos.
 // Preço cerca de 69% menor (Vitrine R$ 97 → R$ 29,90), travado por 12 meses: no mensal, desconto
 // nas 12 primeiras cobranças; no anual, desconto na 1ª cobrança (o 1º ano). Depois volta ao preço cheio.
@@ -67,9 +75,9 @@ const BF_INICIO = Date.parse("2026-11-04T00:00:00-03:00");
 const BF_FIM = Date.parse("2026-12-01T00:00:00-03:00");
 const BF_VAGAS = 50;
 const BF_PREFIXO = "BF26";
-const PIX_BF = 49.90;               // R$ 49,90 — 1 mês avulso no Pix durante a Black Friday (decisão do dono)
 const PIX_DIAS = 30;
-// preço promocional por plano (slug) — mensal / anual
+const PIX_PRECO = 49.90;            // R$ 49,90 — 1 mês avulso no Pix, preço normal desde 04/12/2026
+// preço promocional por plano (slug) — mensal / anual (histórico; não usado desde 04/12/2026)
 const BF_PRECOS: Record<string, { mensal: number; anual: number }> = {
   "pro": { mensal: 29.90, anual: 299 },
   "starter": { mensal: 29.90, anual: 299 },
@@ -95,6 +103,7 @@ function cupomBlackFriday(slug: string, periodo: string, valorCheio: number): Cu
 }
 
 function naBlackFriday(agora: number) { return agora >= BF_INICIO && agora < BF_FIM; }
+const PROMOCOES_LIGADAS = false;   // 04/12/2026: sem cupom de desconto (Black Friday e 30% no 1º mês desligados)
 
 Deno.serve(handle(async (req) => {
   const uid = await requireUser(req);
@@ -107,7 +116,7 @@ Deno.serve(handle(async (req) => {
     const { count } = await db.from("assinaturas").select("corretor_id", { count: "exact", head: true })
       .like("promo", `${BF_PREFIXO}%`);
     const usadas = count ?? 0;
-    return json({ ativa: naBlackFriday(Date.now()) && usadas < BF_VAGAS, vagas_restantes: Math.max(0, BF_VAGAS - usadas), fim: new Date(BF_FIM).toISOString() });
+    return json({ ativa: PROMOCOES_LIGADAS && naBlackFriday(Date.now()) && usadas < BF_VAGAS, vagas_restantes: Math.max(0, BF_VAGAS - usadas), fim: new Date(BF_FIM).toISOString() });
   }
 
   const { plano_id, forma } = body;
@@ -137,9 +146,8 @@ Deno.serve(handle(async (req) => {
   // ---- Pix: 1 mês avulso (pagamento único) ----
   if (forma === "pix") {
     if (plano.tipo !== "individual") throw new HttpError(400, "O Pix de 1 mês vale só para o plano Vitrine individual.");
-    const bf = naBlackFriday(Date.now());
-    const valorPix = bf ? PIX_BF : Number(plano.preco_mensal);
-    const metaPix: Record<string, string> = { corretor_id: uid, plano_id: String(plano.id), periodo: "mensal", forma: "pix", dias: String(PIX_DIAS), promo: bf ? "PIX_BF26" : "PIX" };
+    const valorPix = PIX_PRECO;
+    const metaPix: Record<string, string> = { corretor_id: uid, plano_id: String(plano.id), periodo: "mensal", forma: "pix", dias: String(PIX_DIAS), promo: "PIX" };
     const base = /^vitrine\b/i.test(String(plano.nome)) ? String(plano.nome) : `Vitrine ${plano.nome}`;
     const sPix = await stripe.checkout.sessions.create({
       mode: "payment",
@@ -153,7 +161,7 @@ Deno.serve(handle(async (req) => {
           currency: "brl",
           unit_amount: Math.round(valorPix * 100),
           product_data: {
-            name: `${base} · 1 mês no Pix${bf ? " (Black Friday)" : ""}`,
+            name: `${base} · 1 mês no Pix`,
             description: "Acesso completo por 30 dias. Pagamento único, sem renovação automática.",
           },
         },
@@ -173,13 +181,13 @@ Deno.serve(handle(async (req) => {
   const { count: assinaturasAntes } = await db.from("assinaturas").select("id", { count: "exact", head: true })
     .eq("corretor_id", uid).not("stripe_subscription_id", "is", null);
 
+  // 04/12/2026: sem cupom — o preço da tabela planos já é o preço final (antigo preço da Black Friday)
   let promo: Cupom | null = null;
-  if (naBlackFriday(Date.now())) {
+  if (PROMOCOES_LIGADAS && naBlackFriday(Date.now())) {
     const { count: usadas } = await db.from("assinaturas").select("corretor_id", { count: "exact", head: true })
       .like("promo", `${BF_PREFIXO}%`);
     if ((usadas ?? 0) < BF_VAGAS) promo = cupomBlackFriday(String(plano.slug ?? ""), periodo, valor);
-    // vagas esgotadas: segue sem desconto (a oferta de 30% fica pausada durante a Black Friday)
-  } else if (periodo === "mensal" && (assinaturasAntes ?? 0) === 0) {
+  } else if (PROMOCOES_LIGADAS && periodo === "mensal" && (assinaturasAntes ?? 0) === 0) {
     promo = { id: "LANCAMENTO30", percent_off: 30, duration: "once", name: "Lançamento 30% off no 1º mês" };
   }
 
@@ -191,8 +199,7 @@ Deno.serve(handle(async (req) => {
     meta.promo = promo.id;   // gravado em assinaturas.promo pelo webhook (conta as vagas)
   }
 
-  // nome que aparece no Stripe e no Apple Pay/Google Pay (sem "Vitrine Vitrine"); na Black Friday explica o preço
-  // promocional logo acima da linha "R$ 97,00 por mês a partir de..." que o Apple Pay mostra por obrigação
+  // nome que aparece no Stripe e no Apple Pay/Google Pay (sem "Vitrine Vitrine")
   const base = /^vitrine\b/i.test(String(plano.nome)) ? String(plano.nome) : `Vitrine ${plano.nome}`;
   const ehBF = !!promo && promo.id.startsWith(BF_PREFIXO);
   const nomeProduto = ehBF ? `${base} · ${promo!.name}` : `${base} (${periodo})`;

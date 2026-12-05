@@ -3884,7 +3884,9 @@
       // imóvel com fotos próprias: usa as fotos do corretor nos slides (na ordem), o resto vem do banco de fotos
       if (origem === "imovel") {
         var fotosImovel = fotosDe(findProp(wizard.propertyId));
-        wizard.slides.forEach(function (sl, i) { if (fotosImovel[i]) aplicarFoto(sl, { url: fotosImovel[i], credito: "Foto do imóvel", link: "" }); });
+        // 04/12/2026: em carrossel de imóvel, todos os slides usam fotos REAIS do imóvel (repete as fotos se faltar);
+        // foto de banco num anúncio confunde o cliente (parece outro imóvel). Só sem nenhuma foto cai no banco de fotos.
+        wizard.slides.forEach(function (sl, i) { if (fotosImovel.length) { var f = fotosImovel[i % fotosImovel.length]; aplicarFoto(sl, { url: f, credito: "Foto do imóvel", link: "" }); } });
       }
       try { await garantirFotosReais(wizard.slides, wizardContexto(), false, wizard.fotosData); }
       catch (e) { toast("Fotos não encontradas agora (" + e.message + ") — dá pra tentar de novo na prévia."); }

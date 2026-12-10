@@ -2542,7 +2542,7 @@
   }
 
   // teste grátis: posts levam a marca da Vitrine e o limite de publicações é o mesmo dos carrosséis grátis
-  var LINK_VITRINE = "vitrinecorretores.github.io";
+  var LINK_VITRINE = "vitrinecorretores.com.br";
   function comLinkVitrine() { return emTeste() || ehAdmin(); }
   function emTeste() { return !state.assinatura || state.assinatura.status === "trial"; }
   function publicadosNoInstagram() { return state.carrosseis.filter(function (c) { return c.status === "publicado" && c.instagram_media_id; }).length; }

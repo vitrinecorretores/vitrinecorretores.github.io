@@ -3,7 +3,7 @@
 // (novos estilos, fontes, cores) entra automaticamente nos posts do agente.
 import { chromium } from "playwright";
 
-const SITE = process.env.VITRINE_SITE || "https://vitrinecorretores.github.io";
+const SITE = process.env.VITRINE_SITE || "https://vitrinecorretores.com.br";
 const FONTES_CSS = "https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,700..800&family=Plus+Jakarta+Sans:wght@500;700&family=Anton&family=Playfair+Display:wght@700;800&family=Poppins:wght@500;800&family=Unbounded:wght@600;700&display=swap";
 
 const INICIO = "/* ---------------- fontes das postagens ---------------- */";
@@ -21,7 +21,7 @@ export function extrairDesenho(appJs) {
   const i = appJs.indexOf(INICIO), f = appJs.indexOf(FIM);
   if (i < 0 || f < 0 || f < i) throw new Error("Não achei o trecho de desenho no app.js (marcadores mudaram).");
   const admin = (appJs.match(/var ADMIN_IDS = (\[[^\]]*\])/) || [])[1] || "[]";
-  const link = (appJs.match(/var LINK_VITRINE = "([^"]+)"/) || [])[1] || "vitrinecorretores.github.io";
+  const link = (appJs.match(/var LINK_VITRINE = "([^"]+)"/) || [])[1] || "vitrinecorretores.com.br";
   return { trecho: appJs.slice(i, f), adminIds: JSON.parse(admin), linkVitrine: link };
 }
 

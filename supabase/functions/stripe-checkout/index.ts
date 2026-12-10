@@ -8,10 +8,10 @@ import Stripe from "npm:stripe@17";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 // ---- utilitários (copiados de _shared/util.ts) ----
-const APP_URL = Deno.env.get("APP_URL") ?? "https://evandrotorresrj-prog.github.io/vitrine/";
+const APP_URL = Deno.env.get("APP_URL") ?? "https://vitrinecorretores.com.br/";
 
 // CORS restrito ao domínio do app (mesma secret ALLOWED_ORIGIN das outras funções)
-const ORIGEM_PERMITIDA = Deno.env.get("ALLOWED_ORIGIN") ?? "https://evandrotorresrj-prog.github.io";
+const ORIGEM_PERMITIDA = Deno.env.get("ALLOWED_ORIGIN") ?? "https://vitrinecorretores.com.br";
 const cors = {
   "Access-Control-Allow-Origin": ORIGEM_PERMITIDA,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",

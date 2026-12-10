@@ -1,6 +1,6 @@
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
-export const APP_URL = Deno.env.get("APP_URL") ?? "https://evandrotorresrj-prog.github.io/vitrine/";
+export const APP_URL = Deno.env.get("APP_URL") ?? "https://vitrinecorretores.com.br/";
 
 export const cors = {
   "Access-Control-Allow-Origin": "*",

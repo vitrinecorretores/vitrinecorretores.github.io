@@ -134,7 +134,7 @@
     "sendTo": "={{ $json.body.email }}",
     "subject": "=Bem-vindo à Vitrine, {{ $json.body.nome || 'corretor' }}! Seu 1º carrossel em 2 minutos",
     "emailType": "html",
-    "message": "=<div style=\"font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#1a1a2e\"><p>Olá, {{ $json.body.nome || \"corretor\" }}!</p><p>Que bom ter você na <b>Vitrine</b>. Seu primeiro carrossel sai em 2 minutos:</p><ol><li>Entre em <a href=\"https://vitrinecorretores.github.io/\">vitrinecorretores.github.io</a>;</li><li>Na caixa <b>“Sobre o que você quer postar hoje?”</b>, escreva sua ideia (ou escolha uma sugestão);</li><li>Confira a prévia, escolha fonte e cor, e toque em <b>📲 Postar no Instagram</b> ou <b>📅 Agendar</b>.</li></ol><p>Seu teste grátis inclui 3 carrosséis. Qualquer dúvida, é só responder este e-mail.</p><p>Bons posts!<br>Equipe Vitrine</p></div>",
+    "message": "=<div style=\"font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#1a1a2e\"><p>Olá, {{ $json.body.nome || \"corretor\" }}!</p><p>Que bom ter você na <b>Vitrine</b>. Seu primeiro carrossel sai em 2 minutos:</p><ol><li>Entre em <a href=\"https://vitrinecorretores.com.br/\">vitrinecorretores.com.br</a>;</li><li>Na caixa <b>“Sobre o que você quer postar hoje?”</b>, escreva sua ideia (ou escolha uma sugestão);</li><li>Confira a prévia, escolha fonte e cor, e toque em <b>📲 Postar no Instagram</b> ou <b>📅 Agendar</b>.</li></ol><p>Seu teste grátis inclui 3 carrosséis. Qualquer dúvida, é só responder este e-mail.</p><p>Bons posts!<br>Equipe Vitrine</p></div>",
     "options": {
      "appendAttribution": false,
      "senderName": "Vitrine"
@@ -191,7 +191,7 @@
     "sendTo": "={{ $json.body.email }}",
     "subject": "Seus 3 carrosséis grátis acabaram — continue postando",
     "emailType": "html",
-    "message": "=<div style=\"font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#1a1a2e\"><p>Olá, {{ $json.body.nome || \"corretor\" }}!</p><p>Você já usou os <b>3 carrosséis do teste grátis</b> da Vitrine. 👏</p><p>Pra continuar criando carrosséis e agendando posts no Instagram, escolha um plano na aba <b>Plano</b>: <a href=\"https://vitrinecorretores.github.io/\">vitrinecorretores.github.io</a></p><p>Ficou com alguma dúvida? Responda este e-mail.</p><p>Equipe Vitrine</p></div>",
+    "message": "=<div style=\"font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#1a1a2e\"><p>Olá, {{ $json.body.nome || \"corretor\" }}!</p><p>Você já usou os <b>3 carrosséis do teste grátis</b> da Vitrine. 👏</p><p>Pra continuar criando carrosséis e agendando posts no Instagram, escolha um plano na aba <b>Plano</b>: <a href=\"https://vitrinecorretores.com.br/\">vitrinecorretores.com.br</a></p><p>Ficou com alguma dúvida? Responda este e-mail.</p><p>Equipe Vitrine</p></div>",
     "options": {
      "appendAttribution": false,
      "senderName": "Vitrine"

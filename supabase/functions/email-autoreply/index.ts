@@ -24,7 +24,7 @@ type PlanRow = {
 
 const OWNER_FALLBACK = Deno.env.get("SUPORTE_OWNER_EMAIL") ?? "evandrotorresrj@gmail.com";
 const WEBHOOK_SECRET = Deno.env.get("EMAIL_AUTOREPLY_WEBHOOK_SECRET") ?? "";
-const HOME_URL = "https://vitrinecorretores.github.io/";
+const HOME_URL = "https://vitrinecorretores.com.br/";
 const LINKS = {
   home: HOME_URL,
   termos: `${HOME_URL}termos.html`,

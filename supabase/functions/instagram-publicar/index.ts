@@ -10,7 +10,7 @@
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 // ---- utilitários (copiados de _shared/util.ts) ----
-const APP_URL = Deno.env.get("APP_URL") ?? "https://evandrotorresrj-prog.github.io/vitrine/";
+const APP_URL = Deno.env.get("APP_URL") ?? "https://vitrinecorretores.com.br/";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -113,7 +113,7 @@ Deno.serve(handle(async (req) => {
     const limite = perfilTeste?.trial_limite ?? 3;
     if ((jaPublicados ?? 0) >= limite) throw new HttpError(402, `Você já publicou os ${limite} carrosséis do teste grátis. Assine um plano para continuar publicando.`);
   }
-  const LINK_TESTE = "\n\n✨ Criado com a Vitrine — vitrinecorretores.github.io";
+  const LINK_TESTE = "\n\n✨ Criado com a Vitrine — vitrinecorretores.com.br";
 
   const slides = (car.slides ?? []).sort((a: { ordem: number }, b: { ordem: number }) => a.ordem - b.ordem);
   let imagens: string[];
@@ -126,7 +126,7 @@ Deno.serve(handle(async (req) => {
     if (formato !== "reels" && imagens.length !== slides.length) throw new HttpError(400, "Os slides ainda não foram renderizados como imagem.");
   }
   let caption = String(legenda ?? car.legenda ?? "");
-  if (emTeste && !caption.includes("vitrinecorretores.github.io")) caption = caption.slice(0, 2200 - LINK_TESTE.length) + LINK_TESTE;
+  if (emTeste && !caption.includes("vitrinecorretores.com.br")) caption = caption.slice(0, 2200 - LINK_TESTE.length) + LINK_TESTE;
   caption = caption.slice(0, 2200);
   const agora = () => new Date().toISOString();
   // publica numa conta; devolve { mediaId, permalink }

@@ -5,7 +5,7 @@
   var V = window.Vitrine || {};
   var SUPABASE_URL = "https://qbfmozumntequvecttfs.supabase.co";
   var SUPABASE_KEY = "sb_publishable_xXZFK2Pzq7MHsMv2f_iISw_yriYjMvv";
-  var SITE = "https://vitrinecorretores.github.io/";
+  var SITE = "https://vitrinecorretores.com.br/";
   var ADMIN_ID = "f13c2703-8848-485a-ae60-97e139a2b0a6";
 
   function esc(s) { return V.escapeHtml ? V.escapeHtml(s) : String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }

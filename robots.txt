@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://vitrinecorretores.github.io/sitemap.xml
+Sitemap: https://vitrinecorretores.com.br/sitemap.xml

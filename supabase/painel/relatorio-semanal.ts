@@ -8,7 +8,7 @@ import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 const BREVO = Deno.env.get("BREVO_API_KEY");
 const REMETENTE = Deno.env.get("AVISOS_REMETENTE");
-const SITE = "https://vitrinecorretores.github.io/";
+const SITE = "https://vitrinecorretores.com.br/";
 const DIA = 86_400_000;
 const MAX_CORRETORES = 300;
 

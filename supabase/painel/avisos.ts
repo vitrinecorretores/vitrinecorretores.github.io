@@ -13,7 +13,7 @@ const BREVO = Deno.env.get("BREVO_API_KEY");
 const REMETENTE = Deno.env.get("AVISOS_REMETENTE");               // e-mail verificado no Brevo
 const ADMIN_EMAIL = Deno.env.get("AVISOS_ADMIN_EMAIL") ?? "evandrotorresrj@gmail.com";
 const N8N = "https://vitrinecorretores.app.n8n.cloud/webhook/vitrine-570f8da3-d6fa-4cd6-b690-2420cfa19e0e";
-const SITE = "https://vitrinecorretores.github.io/";
+const SITE = "https://vitrinecorretores.com.br/";
 
 function admin(): SupabaseClient {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -29,9 +29,9 @@ type Email = { para: string; nome?: string; assunto: string; html: string };
 function montar(evento: string, nome: string, email: string, extra: Record<string, unknown>): Email | null {
   const n = esc(nome || "corretor");
   if (evento === "novo_corretor") return { para: email, nome, assunto: `Bem-vindo à Vitrine, ${nome || "corretor"}! Seu 1º carrossel em 2 minutos`, html: caixa(
-    `<p>Olá, ${n}!</p><p>Que bom ter você na <b>Vitrine</b>. Seu primeiro carrossel sai em 2 minutos:</p><ol><li>Entre em <a href="${SITE}">vitrinecorretores.github.io</a>;</li><li>Na caixa <b>“Sobre o que você quer postar hoje?”</b>, escreva sua ideia (ou escolha uma sugestão);</li><li>Confira a prévia, escolha fonte e cor, e toque em <b>📲 Postar no Instagram</b> ou <b>📅 Agendar</b>.</li></ol><p>Seu teste grátis inclui 3 carrosséis. Qualquer dúvida, é só responder este e-mail.</p><p>Bons posts!<br>Equipe Vitrine</p>`) };
+    `<p>Olá, ${n}!</p><p>Que bom ter você na <b>Vitrine</b>. Seu primeiro carrossel sai em 2 minutos:</p><ol><li>Entre em <a href="${SITE}">vitrinecorretores.com.br</a>;</li><li>Na caixa <b>“Sobre o que você quer postar hoje?”</b>, escreva sua ideia (ou escolha uma sugestão);</li><li>Confira a prévia, escolha fonte e cor, e toque em <b>📲 Postar no Instagram</b> ou <b>📅 Agendar</b>.</li></ol><p>Seu teste grátis inclui 3 carrosséis. Qualquer dúvida, é só responder este e-mail.</p><p>Bons posts!<br>Equipe Vitrine</p>`) };
   if (evento === "teste_esgotado") return { para: email, nome, assunto: "Seus 3 carrosséis grátis acabaram — continue postando", html: caixa(
-    `<p>Olá, ${n}!</p><p>Você já usou os <b>3 carrosséis do teste grátis</b> da Vitrine. 👏</p><p>Pra continuar criando carrosséis e agendando posts no Instagram, escolha um plano na aba <b>Plano</b>: <a href="${SITE}">vitrinecorretores.github.io</a></p><p>Ficou com alguma dúvida? Responda este e-mail.</p><p>Equipe Vitrine</p>`) };
+    `<p>Olá, ${n}!</p><p>Você já usou os <b>3 carrosséis do teste grátis</b> da Vitrine. 👏</p><p>Pra continuar criando carrosséis e agendando posts no Instagram, escolha um plano na aba <b>Plano</b>: <a href="${SITE}">vitrinecorretores.com.br</a></p><p>Ficou com alguma dúvida? Responda este e-mail.</p><p>Equipe Vitrine</p>`) };
   if (evento === "publicado") return { para: ADMIN_EMAIL, assunto: `✅ Post publicado — ${extra.titulo ?? ""}`, html: caixa(
     `<p>Um carrossel acabou de ser publicado no Instagram.</p><p><b>Corretor:</b> ${n} (${esc(email)})<br><b>Carrossel:</b> ${esc(extra.titulo)}<br><b>Link:</b> ${esc(extra.permalink || "—")}</p>`) };
   if (evento === "erro_publicacao") return { para: ADMIN_EMAIL, assunto: `⚠️ Falha ao publicar — ${extra.titulo ?? ""}`, html: caixa(

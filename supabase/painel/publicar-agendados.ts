@@ -61,10 +61,10 @@ async function publicarUm(db: SupabaseClient, car: any) {
   if (imagens.length !== slides.length) throw new Error("As imagens do carrossel não foram geradas. Abra o carrossel no painel e publique.");
   if (imagens.length < 2 || imagens.length > 10) throw new Error("O carrossel do feed precisa ter de 2 a 10 slides.");
   // deno-lint-ignore no-explicit-any
-  const LINK_TESTE = "\n\n✨ Criado com a Vitrine — vitrinecorretores.github.io";
+  const LINK_TESTE = "\n\n✨ Criado com a Vitrine — vitrinecorretores.com.br";
   // legenda escrita no agendamento (coluna carrosseis.legenda); sem ela, junta os títulos dos slides
   let caption = (typeof car.legenda === "string" && car.legenda.trim()) ? car.legenda.trim() : slides.map((s: any) => s.titulo).filter(Boolean).join(" · ");
-  if (emTeste && !caption.includes("vitrinecorretores.github.io")) caption = caption.slice(0, 2200 - LINK_TESTE.length) + LINK_TESTE;
+  if (emTeste && !caption.includes("vitrinecorretores.com.br")) caption = caption.slice(0, 2200 - LINK_TESTE.length) + LINK_TESTE;
   caption = caption.slice(0, 2200);
   // publica em cada conta; se uma falhar, as outras continuam
   const ok: { id: string; mediaId: string; permalink: string | null }[] = [];

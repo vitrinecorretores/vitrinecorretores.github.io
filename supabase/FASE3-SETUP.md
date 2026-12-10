@@ -26,7 +26,7 @@ A Vitrine tenta os provedores nesta ordem e, se nenhum responder, cai no fallbac
 2. Developers → API keys → copie a **Secret key** (`sk_test_...`). A publishable key não é necessária (o checkout é hospedado pelo Stripe).
 3. Grave os secrets e publique as funções (Supabase CLI, na pasta do projeto):
    ```bash
-   supabase secrets set STRIPE_SECRET_KEY=sk_test_... APP_URL=https://evandrotorresrj-prog.github.io/vitrine/
+   supabase secrets set STRIPE_SECRET_KEY=sk_test_... APP_URL=https://vitrinecorretores.com.br/
    supabase functions deploy stripe-checkout
    supabase functions deploy stripe-cancel
    supabase functions deploy stripe-webhook --no-verify-jwt

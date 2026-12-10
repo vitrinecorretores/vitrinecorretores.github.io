@@ -11,7 +11,7 @@
 // Configuração no painel: "Verify JWT with legacy secret" igual às outras funções (o login é validado no código).
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
-const APP_URL = Deno.env.get("APP_URL") ?? "https://vitrinecorretores.github.io/";
+const APP_URL = Deno.env.get("APP_URL") ?? "https://vitrinecorretores.com.br/";
 const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || "*";
 const cors = {
   "Access-Control-Allow-Origin": ALLOWED_ORIGIN,

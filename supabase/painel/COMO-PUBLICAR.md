@@ -36,7 +36,7 @@ Clique **Deploy updates**.
 | `META_APP_ID` | `1021574807186068` |
 | `META_APP_SECRET` | Meta → Casos de uso → API do Instagram → Configuração com login do Instagram → "Chave secreta do app do Instagram" → Mostrar |
 | `META_WEBHOOK_VERIFY_TOKEN` | qualquer texto que você inventar (ex.: `vitrine-2026`) |
-| `APP_URL` | `https://evandrotorresrj-prog.github.io/vitrine/` |
+| `APP_URL` | `https://vitrinecorretores.com.br/` |
 | `EMAIL_AUTOREPLY_WEBHOOK_SECRET` | texto secreto usado pelo n8n para chamar a função `email-autoreply` |
 | `SUPORTE_OWNER_EMAIL` | e-mail que recebe o resumo da resposta quando não houver dono de equipe identificado |
 

@@ -452,7 +452,7 @@
   // (escolha do dono: nada de "acaba hoje" falso). O desconto real é aplicado no servidor (stripe-checkout).
   // Pra fazer uma rodada com prazo de verdade no futuro, é só colocar uma data aqui (e a mesma no stripe-checkout).
   var PROMO_FIM = null;
-  var SUPORTE_EMAIL = "vitrinecorretor@gmail.com";
+  var SUPORTE_EMAIL = "contato@vitrinecorretores.com.br";
   function promoAtiva() { return !PROMO_FIM || Date.now() < PROMO_FIM.getTime(); }
   function iniciarContadoresPromo() {
     if (!PROMO_FIM) {   // desconto fixo: mostra a oferta, sem relógio

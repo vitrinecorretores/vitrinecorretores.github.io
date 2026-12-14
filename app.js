@@ -1385,6 +1385,11 @@
         requestAnimationFrame(quadro);
       })();
     });
+    // segura o último slide mais 1 s redesenhando (canvas parado não gera quadros e o gravador cortava o final)
+    var fimHold = performance.now() + 1000;
+    await new Promise(function (ok) { (function seg() { ctx.globalAlpha = 1; ctx.drawImage(imgs[imgs.length - 1], 0, 0, W, H); if (performance.now() >= fimHold) return ok(); setTimeout(seg, 33); })(); });
+    try { if (rec.state === "recording") rec.requestData(); } catch (e) { }
+    await new Promise(function (r) { setTimeout(r, 300); });
     await new Promise(function (r) { rec.onstop = r; rec.stop(); });
     try { if (fonteAudio) fonteAudio.stop(); if (ac) ac.close(); } catch (e) { }
     var bruto = new Blob(partes, { type: "video/mp4" });

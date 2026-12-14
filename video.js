@@ -990,13 +990,16 @@
         pts.push([r.total, 0]);
         gain.gain.setValueAtTime(0, t0a);
         pts.forEach(function (p) { gain.gain.linearRampToValueAtTime(p[1], t0a + p[0]); });
-        sm.start(t0a); sm.stop(t0a + r.total + 0.3); fontes.push(sm);
+        sm.start(t0a); sm.stop(t0a + r.total + 2); fontes.push(sm);
       }
       if (bufN) {
         var sn = ac.createBufferSource(); sn.buffer = bufN; var ng = ac.createGain(); ng.gain.value = 1.0;
         sn.connect(ng); ng.connect(dest); sn.start(t0a); fontes.push(sn);
       }
       relogio = function () { return ac.currentTime - t0a; };
+      // iPhone às vezes deixa o áudio pausado: aí o relógio do áudio não anda e o vídeo sairia errado
+      if (ac.state !== "running") { try { await ac.resume(); } catch (e) {} }
+      if (ac.state !== "running") { var t0b = performance.now() + 350; relogio = function () { return (performance.now() - t0b) / 1000; }; }
     } else {
       var t0 = performance.now();
       relogio = function () { return (performance.now() - t0) / 1000; };
@@ -1010,7 +1013,16 @@
         requestAnimationFrame(loop);
       })(0);
     });
-    if (!parar) { r.draw(r.total); await wait(250); }
+    if (!parar) {
+      // segura o cartão final por mais 1,5 s redesenhando a tela: canvas parado não gera quadros, e o gravador
+      // (principalmente no iPhone) descartava o último trecho ao parar — o vídeo saía sem o final
+      var fimHold = performance.now() + 1500;
+      await new Promise(function (ok) {
+        (function seg() { r.draw(r.total); if (performance.now() >= fimHold) return ok(); setTimeout(seg, 33); })();
+      });
+      try { if (rec.state === "recording") rec.requestData(); } catch (e) {}
+      await wait(400);
+    }
     cancelar = null;
     var blob = await g.parar(tipoBase(rec.mimeType, mime));
     try { if (ac) ac.close(); } catch (e) {}

@@ -199,6 +199,15 @@
       $("contatos").hidden = false;
       [$("cta"), $("ct-wa")].forEach(function (a) { a.addEventListener("click", function () { evento(p.id, "whatsapp"); }); });
     } else { $("cta").hidden = true; }
+    // Instagram e e-mail do corretor (só aparecem se ele preencheu em "Minha marca")
+    var ct = p.corretor_contatos && typeof p.corretor_contatos === "object" ? p.corretor_contatos : {};
+    var ig = String(ct.instagram || "").replace(/^@/, "");
+    if (/^[a-z0-9._]{1,30}$/i.test(ig)) { $("ct-ig").href = "https://www.instagram.com/" + encodeURIComponent(ig) + "/"; $("ct-ig").hidden = false; $("contatos").hidden = false; }
+    var em = String(ct.email || "");
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) {
+      $("ct-email").href = "mailto:" + em + "?subject=" + encodeURIComponent("Imóvel: " + titulo) + "&body=" + encodeURIComponent("Olá! Vi o imóvel \"" + titulo + "\" (" + location.origin + "/i/" + p.id + ") e gostaria de mais informações.");
+      $("ct-email").hidden = false; $("contatos").hidden = false;
+    }
     $("cta-bar").hidden = false;
     $("msg").hidden = true; $("conteudo").hidden = false;
 

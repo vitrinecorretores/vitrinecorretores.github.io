@@ -2982,6 +2982,12 @@
       el.value = v;
     });
   }
+  function contatosDe(p) { return p && p.contatos && typeof p.contatos === "object" ? p.contatos : {}; }
+  // aceita "@perfil", "perfil" ou o link do perfil; devolve só o nome de usuário (ou "" se não for válido)
+  function igUsuario(v) {
+    var t = String(v || "").trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").replace(/[/?#].*$/, "");
+    return /^[a-z0-9._]{1,30}$/i.test(t) ? t.toLowerCase() : "";
+  }
   async function salvarWhatsCorretor(valor) {
     var tel = foneBonito(valor);
     await DB.update("profiles", "id=eq." + state.profile.id, { telefone: tel });
@@ -4644,9 +4650,12 @@
       '<div class="marca-previa" id="marca-previa"></div>' +
       '<div style="display:flex;justify-content:flex-end;margin-top:12px;"><button class="btn btn-primary btn-sm" id="marca-salvar">Salvar minha marca</button></div></div>' +
       '<div class="marca-card" style="margin-top:12px;"><b>📞 Contato nas páginas dos seus imóveis</b>' +
-      '<p class="marca-sub" style="margin:4px 0 10px;">Quem abrir o link de um imóvel seu e tocar em <b>Falar com o corretor</b> ou <b>Ligar</b> vai direto para este número.</p>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input type="tel" id="marca-tel" inputmode="tel" autocomplete="tel" placeholder="(85) 99999-9999" style="flex:1 1 200px;min-width:0;" value="' + escapeHtml(p.telefone || "") + '">' +
-      '<button class="btn btn-primary btn-sm" id="marca-tel-salvar">Salvar WhatsApp</button></div>' +
+      '<p class="marca-sub" style="margin:4px 0 10px;">Os botões da página de cada imóvel seu levam o cliente direto para estes contatos. O WhatsApp é obrigatório; Instagram e e-mail aparecem só se você preencher.</p>' +
+      '<div class="marca-campos" style="max-width:520px;">' +
+      '<label>WhatsApp com DDD<input type="tel" id="marca-tel" inputmode="tel" autocomplete="tel" placeholder="(85) 99999-9999" value="' + escapeHtml(p.telefone || "") + '"></label>' +
+      '<label>Instagram (opcional)<input type="text" id="marca-ct-ig" autocomplete="off" autocapitalize="none" placeholder="@seuperfil" value="' + escapeHtml(contatosDe(p).instagram ? "@" + contatosDe(p).instagram : "") + '"></label>' +
+      '<label>E-mail (opcional)<input type="email" id="marca-ct-email" autocomplete="email" placeholder="voce@email.com" value="' + escapeHtml(contatosDe(p).email || "") + '"></label></div>' +
+      '<div style="display:flex;justify-content:flex-end;margin-top:10px;"><button class="btn btn-primary btn-sm" id="marca-tel-salvar">Salvar contatos</button></div>' +
       (foneValido(p.telefone) ? "" : '<div class="marca-aviso" style="margin-top:10px;">⚠️ Sem WhatsApp, a página do imóvel fica sem o botão de contato.</div>') + '</div>' +
       '<div class="marca-card" style="margin-top:12px;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;">' +
       '<div style="flex:1 1 260px;min-width:0;"><b>🎨 Logo profissional feito por designer</b>' +
@@ -4699,8 +4708,17 @@
     var telIn = document.getElementById("marca-tel"); mascaraFone(telIn);
     document.getElementById("marca-tel-salvar").onclick = async function () {
       if (!foneValido(telIn.value)) { toast("Digite o WhatsApp com DDD, ex.: (85) 99999-9999."); telIn.focus(); return; }
-      try { await salvarWhatsCorretor(telIn.value); toast("WhatsApp salvo. Os botões das páginas dos seus imóveis já levam para ele."); renderMarca(); }
-      catch (e) { toast("Erro ao salvar: " + e.message); }
+      var ig = igUsuario(document.getElementById("marca-ct-ig").value), em = document.getElementById("marca-ct-email").value.trim().toLowerCase();
+      if (document.getElementById("marca-ct-ig").value.trim() && !ig) { toast("Instagram inválido. Use só o @ do perfil, ex.: @seuperfil."); return; }
+      if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { toast("E-mail inválido."); return; }
+      var b = this; b.disabled = true;
+      try {
+        await salvarWhatsCorretor(telIn.value);
+        var ct = Object.assign({}, contatosDe(p), { instagram: ig || null, email: em || null });
+        Object.keys(ct).forEach(function (k) { if (!ct[k]) delete ct[k]; });
+        await DB.update("profiles", "id=eq." + p.id, { contatos: ct }); state.profile.contatos = ct;
+        toast("Contatos salvos. Os botões das páginas dos seus imóveis já levam para eles."); renderMarca();
+      } catch (e) { toast("Erro ao salvar: " + e.message); b.disabled = false; }
     };
     var rm = document.getElementById("marca-logo-rm");
     if (rm) rm.onclick = async function () { if (await gravar({ logo_url: null }, "Logo removido.")) renderMarca(); };

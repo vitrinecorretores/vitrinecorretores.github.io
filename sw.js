@@ -1,5 +1,5 @@
 /* Service worker simples da Vitrine. Nunca toca em chamadas a outros domínios (Supabase etc.). */
-var CACHE = "vitrine-20261214-reels-simples";
+var CACHE = "vitrine-20261214-preco";
 var ESTATICO = /\.(js|css|png|jpg|svg|webmanifest|woff2?|wav)$/;
 
 self.addEventListener("install", function () { self.skipWaiting(); });

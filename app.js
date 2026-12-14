@@ -3125,6 +3125,40 @@
     document.getElementById("overlay").hidden = false;
   }
 
+  // preço do imóvel: enquanto digita já sai com pontos (450.000) e, ao sair do campo, com as casas decimais (450.000,00)
+  function precoFormatado(txt, fechar) {
+    var t = String(txt || "").replace(/[^\d,]/g, "");
+    var i = t.indexOf(","), inteiro = i >= 0 ? t.slice(0, i) : t, dec = i >= 0 ? t.slice(i + 1).replace(/,/g, "").slice(0, 2) : null;
+    inteiro = inteiro.replace(/^0+(?=\d)/, "");
+    if (!inteiro && dec === null) return "";
+    var milhar = (inteiro || "0").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    if (fechar) return milhar + "," + ((dec || "") + "00").slice(0, 2);
+    return dec === null ? milhar : milhar + "," + dec;
+  }
+  function lerPreco(txt) {
+    var t = String(txt || "").replace(/\./g, "").replace(",", ".").replace(/[^\d.]/g, "");
+    return Math.round((parseFloat(t) || 0) * 100) / 100;
+  }
+  function precoNoCampo(v) {
+    var el = document.getElementById("np-preco"); if (!el) return;
+    var n = Number(v) || 0;
+    el.value = n ? precoFormatado(n.toFixed(2).replace(".", ","), true) : "";
+  }
+  function ligarMascaraPreco(el) {
+    if (!el) return;
+    el.addEventListener("input", function () {
+      var antes = el.value, pos = el.selectionStart == null ? antes.length : el.selectionStart;
+      var digitosAntes = antes.slice(0, pos).replace(/[^\d,]/g, "").length;
+      var novo = precoFormatado(antes, false);
+      if (novo === antes) return;
+      el.value = novo;
+      // mantém o cursor depois do mesmo dígito
+      var k = 0, c = 0;
+      while (k < novo.length && c < digitosAntes) { if (/[\d,]/.test(novo[k])) c++; k++; }
+      try { el.setSelectionRange(k, k); } catch (e) { /* alguns teclados não deixam */ }
+    });
+    el.addEventListener("blur", function () { el.value = precoFormatado(el.value, true); });
+  }
   // editId: abre o mesmo formulário já preenchido, para editar um imóvel cadastrado
   function openAddPropertyModal(editId) {
     var editando = typeof editId === "string" ? findProp(editId) : null;
@@ -3150,7 +3184,7 @@
       '<label>Cidade<input type="text" id="np-cidade" placeholder="Ex: Fortaleza · CE"></label>' +
       '<label>Tipo<select id="np-tipo"><option value="apartamento">Apartamento</option><option value="casa">Casa</option><option value="terreno">Terreno</option></select></label>' +
       '<label>Finalidade<select id="np-finalidade"><option value="venda">Venda</option><option value="aluguel">Aluguel</option></select></label>' +
-      '<label>Preço (R$)<input type="number" id="np-preco" placeholder="450000"></label>' +
+      '<label>Preço (R$)<input type="text" inputmode="decimal" id="np-preco" placeholder="450.000,00" autocomplete="off"></label>' +
       '<label>Área (m²)<input type="number" id="np-m2" placeholder="80"></label>' +
       '<label>Quartos<input type="number" id="np-quartos" value="0"></label>' +
       '<label>Vagas<input type="number" id="np-vagas" value="0"></label>' +
@@ -3166,10 +3200,11 @@
     document.getElementById("overlay").hidden = false;
     document.getElementById("modal-close").addEventListener("click", closeModal);
     document.getElementById("np-cancel").addEventListener("click", closeModal);
+    ligarMascaraPreco(document.getElementById("np-preco"));
     if (editando) {
       var pv = function (id, v) { if (v !== null && v !== undefined) document.getElementById(id).value = v; };
       pv("np-titulo", editando.titulo); pv("np-bairro", editando.bairro); pv("np-cidade", editando.cidade);
-      pv("np-tipo", editando.tipo); pv("np-finalidade", editando.finalidade); pv("np-preco", editando.preco || "");
+      pv("np-tipo", editando.tipo); pv("np-finalidade", editando.finalidade); precoNoCampo(editando.preco);
       pv("np-m2", editando.area_m2 || ""); pv("np-quartos", editando.quartos || 0); pv("np-vagas", editando.vagas || 0);
       pv("np-suites", editando.suites || 0); pv("np-desc", editando.descricao || "");
       document.getElementById("np-dif").value = (Array.isArray(editando.diferenciais) ? editando.diferenciais : []).join(", ");
@@ -3182,7 +3217,7 @@
           titulo: titulo, bairro: bairro || null, cidade: cidade,
           tipo: document.getElementById("np-tipo").value,
           finalidade: document.getElementById("np-finalidade").value,
-          preco: Number(document.getElementById("np-preco").value) || 0,
+          preco: lerPreco(document.getElementById("np-preco").value),
           area_m2: Number(document.getElementById("np-m2").value) || 0,
           quartos: Number(document.getElementById("np-quartos").value) || 0,
           suites: Number(document.getElementById("np-suites").value) || 0,
@@ -3285,7 +3320,7 @@
         var d = r.dados || {}, n = 0;
         function setV(id, v) { if (v !== null && v !== undefined && v !== "") { document.getElementById(id).value = v; n++; } }
         setV("np-titulo", d.titulo); setV("np-bairro", d.bairro); setV("np-cidade", d.cidade);
-        setV("np-tipo", d.tipo); setV("np-finalidade", d.finalidade); setV("np-preco", d.preco);
+        setV("np-tipo", d.tipo); setV("np-finalidade", d.finalidade); if (d.preco) { precoNoCampo(d.preco); n++; }
         setV("np-m2", d.area_m2); setV("np-quartos", d.quartos); setV("np-vagas", d.vagas);
         if (d.diferenciais && d.diferenciais.length) { document.getElementById("np-dif").value = d.diferenciais.join(", "); n++; }
         if (d.endereco) enderecoImportado = d.endereco;
@@ -3312,7 +3347,7 @@
         var d = r.dados || {};
         function set(id, v) { if (v !== null && v !== undefined && v !== "") document.getElementById(id).value = v; }
         set("np-titulo", d.titulo); set("np-bairro", d.bairro); set("np-cidade", d.cidade);
-        set("np-tipo", d.tipo); set("np-finalidade", d.finalidade); set("np-preco", d.preco);
+        set("np-tipo", d.tipo); set("np-finalidade", d.finalidade); if (d.preco) precoNoCampo(d.preco);
         set("np-m2", d.area_m2); set("np-quartos", d.quartos);
         if (d.diferenciais && d.diferenciais.length) document.getElementById("np-dif").value = d.diferenciais.join(", ");
         enderecoImportado = d.endereco || "";
@@ -3340,7 +3375,7 @@
         bairro: bairro || null,
         cidade: cidade,
         endereco: enderecoImportado || ((bairro || "") + ", " + cidade),
-        preco: Number(document.getElementById("np-preco").value) || 0,
+        preco: lerPreco(document.getElementById("np-preco").value),
         area_m2: Number(document.getElementById("np-m2").value) || 0,
         quartos: Number(document.getElementById("np-quartos").value) || 0,
         suites: Number(document.getElementById("np-suites").value) || 0,

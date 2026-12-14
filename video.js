@@ -53,6 +53,9 @@
     /* editor de Reels */
     ".rl-pv{align-self:center;height:min(52vh,560px);aspect-ratio:9/16;background:#000;border-radius:16px;overflow:hidden;position:relative;border:1px solid #27272A;flex:none}",
     ".rl-pv canvas{width:100%;height:100%;display:block}",
+    ".rl-play{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:" + LIMA + ";color:#0A0A0A;border:0;border-radius:999px;padding:11px 18px;font:800 14px/1 inherit;font-family:inherit;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.45);white-space:nowrap;z-index:2}",
+    ".rl-ptime{position:absolute;left:10px;right:10px;bottom:10px;display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.6);border-radius:999px;padding:6px 10px;z-index:2;color:#fff;font-size:12px;font-variant-numeric:tabular-nums}",
+    ".rl-ptime button{width:26px;height:26px;border-radius:50%;border:0;background:#fff;color:#0A0A0A;font-size:11px;cursor:pointer;flex:none}.rl-ptime i{flex:1;height:4px;background:rgba(255,255,255,.3);border-radius:2px;overflow:hidden}.rl-ptime b{display:block;height:100%;width:0;background:" + LIMA + "}.rl-ptime[hidden],.rl-play[hidden]{display:none}",
     ".rl-est{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}",
     ".rl-e{background:#18181B;border:1px solid #27272A;color:#F4F4F5;border-radius:12px;padding:10px 8px;text-align:left;cursor:pointer;font-family:inherit}",
     ".rl-e b{display:block;font-size:15px}.rl-e span{display:block;font-size:11px;color:#A1A1AA;margin-top:2px;line-height:1.3}",
@@ -867,6 +870,52 @@
     return r.total;
   }
 
+  // prévia fiel ao vídeo final: música e narração tocam no mesmo relógio que desenha a tela (igual ao "Gerar vídeo").
+  // Precisa ser chamada direto do toque no botão (o celular só libera som assim).
+  function tocarPreviaComSom(canvas, aoTempo, aoFim) {
+    pararPrevia();
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var ac = AC ? new AC() : null, vivo = true;
+    if (ac) { try { ac.resume(); } catch (e) {} }
+    pararPrevia = function () { vivo = false; try { if (ac) ac.close(); } catch (e) {} pararPrevia = function () {}; };
+    (async function () {
+      var bufN = null, bufM = null;
+      try { if (ac && rs.narr) bufN = await decodar(ac, rs.narr); } catch (e) { V.toast("Não consegui tocar a narração na prévia."); }
+      try { if (ac && rs.musica) bufM = await decodar(ac, rs.musica); } catch (e) {}
+      if (!vivo || !canvas.isConnected) return;
+      if (bufN && bufN.duration > 0) {
+        rs.narrDur = bufN.duration;
+        if (!rs.marcas || !rs.marcas.ok) { try { rs.marcas = marcasDaNarracao(bufN, rs.narrTextoUsado || rs.narrTexto || ""); } catch (e) {} }
+      }
+      var ctx = canvas.getContext("2d"), r = criarRenderer(ctx, rs, rs.key, canvas.width / W);
+      var relogio, t0;
+      if (ac && (bufN || bufM)) {
+        t0 = ac.currentTime + 0.12;
+        if (bufM) {
+          var sm = ac.createBufferSource(); sm.buffer = bufM; sm.loop = true; var gm = ac.createGain();
+          sm.connect(gm); gm.connect(ac.destination);
+          var alto = 0.8, baixo = 0.8 * 0.25, nd = bufN ? Math.min(r.total, bufN.duration) : 0;
+          gm.gain.setValueAtTime(0, t0);
+          if (bufN) { gm.gain.linearRampToValueAtTime(baixo, t0 + 0.8); if (nd + 1.2 < r.total - 1.8) { gm.gain.setValueAtTime(baixo, t0 + nd); gm.gain.linearRampToValueAtTime(alto, t0 + nd + 1.2); } }
+          else gm.gain.linearRampToValueAtTime(alto, t0 + 1.2);
+          gm.gain.setValueAtTime(bufN && nd + 1.2 >= r.total - 1.8 ? baixo : alto, t0 + Math.max(1.3, r.total - 1.5));
+          gm.gain.linearRampToValueAtTime(0, t0 + r.total);
+          sm.start(t0); sm.stop(t0 + r.total + 0.2);
+        }
+        if (bufN) { var sn = ac.createBufferSource(); sn.buffer = bufN; sn.connect(ac.destination); sn.start(t0); }
+        relogio = function () { return ac.currentTime - t0; };
+      } else { t0 = performance.now(); relogio = function () { return (performance.now() - t0) / 1000; }; }
+      (function loop() {
+        if (!vivo || !canvas.isConnected) return;
+        var t = relogio();
+        r.draw(Math.max(0, t));
+        if (aoTempo) aoTempo(Math.max(0, t), r.total);
+        if (t >= r.total + 0.3) { pararPrevia(); if (aoFim) aoFim(); return; }
+        requestAnimationFrame(loop);
+      })();
+    })();
+  }
+
   /* narração: grava a voz enquanto a prévia toca do início */
   async function gravarNarracao() {
     var ms;
@@ -1185,7 +1234,11 @@
     }
     // tela enxuta: prévia + 3 passos (estilo, música, texto); narração e personalização ficam recolhidas até a pessoa abrir
     abrir(cab("🎬 Reels do imóvel") + '<div class="rl-grid rl-uma"><div class="rl-lado">' +
-      '<div class="rl-colpv"><div class="rl-pv"><canvas id="rl-cv" width="540" height="960"></canvas></div><div id="rl-recslot"></div></div>' +
+      '<div class="rl-colpv"><div class="rl-pv"><canvas id="rl-cv" width="540" height="960"></canvas>' +
+        '<button class="rl-play" id="rl-play">▶ ' + (rs.narr ? "Prévia com narração" : rs.musica ? "Prévia com música" : "Ver do início") + '</button>' +
+        '<div class="rl-ptime" id="rl-ptime" hidden><button id="rl-pstop" aria-label="Parar prévia">■</button><span id="rl-pt">0:00</span><i><b id="rl-pb"></b></i></div></div>' +
+        (rs.narr ? '<p class="vd-hint" style="margin:0;text-align:center">A prévia toca exatamente como o vídeo final: textos no tempo da narração.</p>' : '') +
+        '<div id="rl-recslot"></div></div>' +
       '</div><div class="rl-ctl">' +
       // 1) estilo
       '<section class="rl-sec"><h4><i>1</i>Estilo do vídeo</h4>' +
@@ -1251,7 +1304,16 @@
       '<div class="rl-sticky"><button class="vd-btn pri" id="rl-exp" style="width:100%;flex:none">Gerar vídeo</button>' +
       (mp4 ? '' : '<p class="vd-hint" style="margin-top:8px;text-align:center">Este navegador grava em WEBM e o Instagram pode recusar. Prefira o Chrome ou o Safari atualizado.</p>') + '</div>');
     var cardEl = root.querySelector(".vd-card"); if (cardEl) cardEl.classList.add("rl-wide");
-    rs.totalAtual = iniciarPrevia($("rl-cv"));
+    function mmssP(x) { x = Math.max(0, Math.floor(x)); return Math.floor(x / 60) + ":" + String(x % 60).padStart(2, "0"); }
+    function fimPreviaSom() { var pl = $("rl-play"), tm = $("rl-ptime"); if (pl) pl.hidden = false; if (tm) tm.hidden = true; }
+    $("rl-play").onclick = function () {
+      $("rl-play").hidden = true; $("rl-ptime").hidden = false;
+      tocarPreviaComSom($("rl-cv"), function (t, tot) {
+        var e = $("rl-pt"), b = $("rl-pb"); if (e) e.textContent = mmssP(t) + " / " + mmssP(tot); if (b) b.style.width = Math.min(100, t / tot * 100) + "%";
+      }, function () { fimPreviaSom(); rs.totalAtual = iniciarPrevia($("rl-cv"), { mudo: true, semNarr: true }); });
+    };
+    $("rl-pstop").onclick = function () { pararPrevia(); fimPreviaSom(); rs.totalAtual = iniciarPrevia($("rl-cv"), { mudo: true, semNarr: true }); };
+    rs.totalAtual = iniciarPrevia($("rl-cv"), { mudo: true, semNarr: true });
     // ao escolher qualquer opção, a tela rola sozinha até o vídeo para mostrar como ficou
     function verVideo() {
       var pv = root.querySelector(".rl-pv"); if (!pv) return;
@@ -1261,7 +1323,7 @@
     }
     if (rs.rolarVideo) { rs.rolarVideo = false; setTimeout(verVideo, 80); }
     var deb = null;
-    function reiniciar(rolar) { pararPrevia(); rs.totalAtual = iniciarPrevia($("rl-cv")); if (rolar !== false) verVideo(); }
+    function reiniciar(rolar) { pararPrevia(); fimPreviaSom(); rs.totalAtual = iniciarPrevia($("rl-cv"), { mudo: true, semNarr: true }); if (rolar !== false) verVideo(); }
     Array.prototype.forEach.call(root.querySelectorAll(".rl-e[data-k]"), function (b) {
       b.onclick = function () {
         rs.key = b.dataset.k;
@@ -2382,27 +2444,42 @@
     box.innerHTML = '<div class="section-head" style="margin-top:0"><h2 style="font-size:18px">🎬 Seus Reels</h2></div>' +
       (rasc.length ? '<div class="rl-ss-t">Em andamento — continue de onde parou</div><div class="rl-ss-l">' + rasc.map(function (r) {
         return '<div class="rl-ss-i"><div class="rl-ss-ic">✏️</div><div class="rl-ss-tx"><b>' + esc(existe[r.pid].titulo || r.titulo) + '</b><span>Salvo ' + esc(quandoTxt(r.quando)) + (r.narr ? " · com narração" : "") + '</span></div>' +
-          '<div class="rl-ss-ac"><button class="btn btn-primary btn-sm" data-rl-cont="' + esc(r.pid) + '">Continuar</button><button class="btn btn-ghost btn-sm" data-rl-desc="' + esc(r.pid) + '" title="Descartar rascunho">Descartar</button></div></div>';
+          '<div class="rl-ss-ac"><button class="btn btn-primary btn-sm" data-rl-cont="' + esc(r.pid) + '">Continuar</button><button class="btn btn-ghost btn-sm btn-danger" data-rl-desc="' + esc(r.pid) + '" title="Apagar este rascunho">Apagar</button></div></div>';
       }).join("") + '</div>' : "") +
       (feitos.length || noServidor.length ? '<div class="rl-ss-t">Prontos</div><div class="rl-ss-l">' +
         feitos.map(function (f) {
           return '<div class="rl-ss-i"><div class="rl-ss-ic">🎞️</div><div class="rl-ss-tx"><b>' + esc(f.titulo || "Reels") + '</b><span>Gerado ' + esc(quandoTxt(f.quando)) + ' · neste aparelho</span></div>' +
-            '<div class="rl-ss-ac"><button class="btn btn-ghost btn-sm" data-rl-feito="' + f.id + '">Ver e postar</button></div></div>';
+            '<div class="rl-ss-ac"><button class="btn btn-ghost btn-sm" data-rl-feito="' + f.id + '">Ver e postar</button><button class="btn btn-ghost btn-sm btn-danger" data-rl-feito-x="' + f.id + '" title="Apagar este vídeo">Apagar</button></div></div>';
         }).join("") +
         noServidor.map(function (c) {
           var t = (c.assunto_custom || (existe[c.propriedade_id] && existe[c.propriedade_id].titulo) || "Reels");
           var q = c.status === "agendado" && c.data_agendada ? " · " + V.fmtDateTime(c.data_agendada) : c.status === "publicado" && c.data_publicada ? " · " + V.fmtDate(c.data_publicada) : "";
           return '<div class="rl-ss-i"><div class="rl-ss-ic">' + (c.status === "publicado" ? "✅" : "📅") + '</div><div class="rl-ss-tx"><b>' + esc(t) + '</b><span>' + esc((STATUS[c.status] || c.status) + q) + '</span></div>' +
-            '<div class="rl-ss-ac"><button class="btn btn-ghost btn-sm" data-rl-serv="' + esc(c.id) + '">Abrir</button></div></div>';
+            '<div class="rl-ss-ac"><button class="btn btn-ghost btn-sm" data-rl-serv="' + esc(c.id) + '">Abrir</button><button class="btn btn-ghost btn-sm btn-danger" data-rl-serv-x="' + esc(c.id) + '" data-st="' + esc(c.status) + '" title="Apagar este Reels">Apagar</button></div></div>';
         }).join("") + '</div>' : "");
     Array.prototype.forEach.call(box.querySelectorAll("[data-rl-cont]"), function (b) {
       b.onclick = function () { var r = rasc.find(function (x) { return x.pid === b.dataset.rlCont; }); if (r) abrirReels(r.pid, r); };
     });
     Array.prototype.forEach.call(box.querySelectorAll("[data-rl-desc]"), function (b) {
-      b.onclick = function () { if (window.confirm("Descartar este rascunho de Reels?")) apagarRascunho(b.dataset.rlDesc).then(atualizarSessaoReels); };
+      b.onclick = function () { if (window.confirm("Apagar este rascunho de Reels? Não dá para desfazer.")) apagarRascunho(b.dataset.rlDesc).then(function () { V.toast("Rascunho apagado."); atualizarSessaoReels(); }); };
     });
     Array.prototype.forEach.call(box.querySelectorAll("[data-rl-feito]"), function (b) {
       b.onclick = function () { var f = feitos.find(function (x) { return String(x.id) === b.dataset.rlFeito; }); if (f) abrirFeito(f); };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll("[data-rl-feito-x]"), function (b) {
+      b.onclick = function () {
+        if (!window.confirm("Apagar este vídeo? Ele é removido deste aparelho e não dá para desfazer.")) return;
+        idbOp("feitos", "readwrite", function (st) { return st.delete(+b.dataset.rlFeitoX); }).then(function () { V.toast("Vídeo apagado."); atualizarSessaoReels(); });
+      };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll("[data-rl-serv-x]"), function (b) {
+      b.onclick = async function () {
+        var st = b.dataset.st, msg = st === "publicado" ? "Apagar este Reels da Vitrine? O post continua no seu Instagram." : st === "agendado" || st === "aguardando_aprovacao" ? "Apagar este Reels? O agendamento é cancelado e ele não será publicado." : "Apagar este Reels? Não dá para desfazer.";
+        if (!window.confirm(msg)) return;
+        b.disabled = true;
+        try { await V.excluirCarrossel(b.dataset.rlServX); V.toast("Reels apagado."); atualizarSessaoReels(); }
+        catch (e) { b.disabled = false; V.toast("Não consegui apagar: " + e.message); }
+      };
     });
     Array.prototype.forEach.call(box.querySelectorAll("[data-rl-serv]"), function (b) { b.onclick = function () { if (V.openReelsModal) V.openReelsModal(b.dataset.rlServ); }; });
   }

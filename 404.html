@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vitrine</title>
+<meta name="robots" content="noindex">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vitrine">
+<meta property="og:title" content="Imóvel | Vitrine">
+<meta property="og:description" content="Veja fotos, detalhes e fale direto com o corretor pelo WhatsApp.">
+<meta property="og:image" content="https://vitrinecorretores.com.br/og-vitrine.png">
+<script>
+  // link de imóvel recém-cadastrado (/i/<id>) cuja página de prévia ainda não foi gerada: leva direto ao imóvel
+  (function () {
+    var m = location.pathname.match(/^\/i\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.html)?\/?$/i);
+    if (m) location.replace("/imovel.html?id=" + m[1] + location.hash);
+  })();
+</script>
+</head>
+<body style="font-family:system-ui,sans-serif;text-align:center;padding:100px 16px;color:#333;">
+<p>Página não encontrada.</p>
+<p><a href="/">Ir para a Vitrine</a></p>
+</body>
+</html>

@@ -1,0 +1,39 @@
+name: Prévia dos links dos imóveis (Vitrine)
+
+# Gera /i/<id>.html + /i/<id>.jpg (capa) para cada imóvel, para o link mostrar foto e descrição no WhatsApp/Instagram.
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # a cada 10 min (o GitHub pode atrasar alguns minutos)
+  workflow_dispatch:
+
+concurrency: og-imoveis
+
+permissions:
+  contents: write
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: ImageMagick
+        run: command -v convert >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick)
+      - name: Gerar páginas
+        working-directory: automacao
+        env:
+          SUPABASE_URL: https://qbfmozumntequvecttfs.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node og-imoveis.mjs
+      - name: Publicar se mudou
+        run: |
+          git add -A i
+          if git diff --cached --quiet; then echo "nada mudou"; exit 0; fi
+          git config user.name "vitrine-bot"
+          git config user.email "vitrine-bot@users.noreply.github.com"
+          git commit -m "Prévia dos links dos imóveis atualizada"
+          git pull --rebase --autostash
+          git push

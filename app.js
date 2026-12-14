@@ -2957,13 +2957,15 @@
       '<div class="prop-price">' + fmtBRL(p.preco) + (p.finalidade === "aluguel" ? " /mês" : "") + '</div>' +
       '</div>' +
       '<div class="prop-foot"><button class="btn btn-primary" data-create="' + escapeHtml(p.id) + '">' + ICONS.wand + ' Criar carrossel</button>' +
-      '<div class="prop-acts"><button class="btn btn-ghost btn-sm" data-prop-fotos="' + escapeHtml(p.id) + '">Fotos</button>' +
+      '<div class="prop-acts"><button class="btn btn-ghost btn-sm" data-prop-edit="' + escapeHtml(p.id) + '">Editar</button>' +
+      '<button class="btn btn-ghost btn-sm" data-prop-fotos="' + escapeHtml(p.id) + '">Fotos</button>' +
       '<button class="btn btn-ghost btn-sm" data-prop-link="' + escapeHtml(p.id) + '" title="Copiar o link da página pública deste imóvel">Copiar link da página</button>' +
       '<button class="btn btn-ghost btn-sm btn-danger" data-prop-del="' + escapeHtml(p.id) + '">Excluir</button></div></div>' +
       '<div class="imv-stats" data-prop-stats="' + escapeHtml(p.id) + '" style="font-size:12px;color:var(--text-3,#a1a1aa);padding:0 16px 12px;">0 visitas · 0 cliques no WhatsApp</div>' +
       '</div>';
   }
-  function linkPaginaImovel(id) { return new URL("imovel.html?id=" + encodeURIComponent(id), window.location.href).toString(); }
+  // link curto com prévia (foto de capa + descrição): /i/<id> é gerado pelo workflow og-imoveis e leva para imovel.html?id=<id>
+  function linkPaginaImovel(id) { return new URL("/i/" + encodeURIComponent(id), window.location.href).toString(); }
   // contadores de visitas/cliques da página pública (RLS: só o dono lê)
   async function carregarEstatsImoveis() {
     if (!state.propriedades.length) return;
@@ -2993,6 +2995,7 @@
       });
     });
     qsa("[data-prop-fotos]").forEach(function (b) { b.addEventListener("click", function () { openFotosImovel(b.dataset.propFotos); }); });
+    qsa("[data-prop-edit]").forEach(function (b) { b.addEventListener("click", function () { openAddPropertyModal(b.dataset.propEdit); }); });
     qsa("[data-prop-link]").forEach(function (b) {
       b.addEventListener("click", function () {
         var url = linkPaginaImovel(b.dataset.propLink);
@@ -3019,25 +3022,66 @@
     document.getElementById("add-prop").addEventListener("click", openAddPropertyModal);
   }
 
-  // fotos do imóvel: até 10, JPG/PNG/WEBP, guardadas na pasta do próprio corretor no Storage
-  var MAX_FOTOS_IMOVEL = 10;
-  async function enviarFotosImovel(p, files) {
+  // fotos do imóvel: até 30, JPG/PNG/WEBP, guardadas na pasta do próprio corretor no Storage
+  var MAX_FOTOS_IMOVEL = 30;
+  // foto de celular (3–8 MB) vira um JPEG de até 2048 px (~400–800 KB): sobe mais rápido e falha bem menos
+  async function reduzirFoto(f) {
+    if (f.size < 1.2 * 1024 * 1024 || typeof createImageBitmap !== "function") return f;
+    try {
+      var bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+      var lado = 2048, esc = Math.min(1, lado / Math.max(bmp.width, bmp.height));
+      var cv = document.createElement("canvas");
+      cv.width = Math.round(bmp.width * esc); cv.height = Math.round(bmp.height * esc);
+      cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+      if (bmp.close) bmp.close();
+      var blob = await new Promise(function (r) { cv.toBlob(r, "image/jpeg", 0.85); });
+      return blob && blob.size < f.size ? new File([blob], (f.name || "foto").replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : f;
+    } catch (e) { return f; }
+  }
+  // envia 1 foto com até 3 tentativas (o Storage às vezes devolve 520/502 numa foto e aceita na seguinte)
+  async function subirFotoComRetry(arq, path) {
+    var ultimo;
+    for (var t = 0; t < 3; t++) {
+      try {
+        await Auth.ensureValidToken();
+        var s = Auth.get();
+        var res = await fetch(SUPABASE_URL + "/storage/v1/object/slides-render/" + path, {
+          method: "POST",
+          headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + s.access_token, "Content-Type": arq.type || "image/jpeg", "x-upsert": "true" },
+          body: arq
+        });
+        if (res.ok) return SUPABASE_URL + "/storage/v1/object/public/slides-render/" + path;
+        ultimo = new Error("Upload da imagem falhou (" + res.status + ")");
+        if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) break;   // erro definitivo: não adianta repetir
+      } catch (e) { ultimo = e; }
+      await new Promise(function (r) { setTimeout(r, 1200 * (t + 1)); });
+    }
+    throw ultimo || new Error("Upload da imagem falhou");
+  }
+  // sobe as fotos uma a uma; se alguma falhar, as outras continuam e TODAS as que subiram ficam salvas no imóvel
+  async function enviarFotosImovel(p, files, aoProgredir) {
     var atuais = fotosDe(p);
     var lista = Array.prototype.slice.call(files || []);
     var livres = Math.max(MAX_FOTOS_IMOVEL - atuais.length, 0);
     if (lista.length > livres) { toast("Máximo de " + MAX_FOTOS_IMOVEL + " fotos por imóvel — enviando só " + livres + "."); lista = lista.slice(0, livres); }
-    var novas = [];
+    var novas = [], falhas = 0, lote = Date.now();
     for (var i = 0; i < lista.length; i++) {
       var f = lista[i];
       if (["image/jpeg", "image/png", "image/webp"].indexOf(f.type) < 0) { toast(f.name + ": envie JPG, PNG ou WEBP."); continue; }
-      if (f.size > 15 * 1024 * 1024) { toast(f.name + ": foto muito grande (máx. 15 MB)."); continue; }
-      var ext = f.type.split("/")[1].replace("jpeg", "jpg");
-      novas.push(await uploadArquivo(f, state.profile.id + "/imoveis/" + p.id + "/" + Date.now() + "-" + i + "." + ext, f.type));
+      if (f.size > 25 * 1024 * 1024) { toast(f.name + ": foto muito grande (máx. 25 MB)."); continue; }
+      if (aoProgredir) aoProgredir(i + 1, lista.length);
+      try {
+        var arq = await reduzirFoto(f);
+        var ext = arq.type.split("/")[1].replace("jpeg", "jpg");
+        novas.push(await subirFotoComRetry(arq, state.profile.id + "/imoveis/" + p.id + "/" + lote + "-" + i + "." + ext));
+      } catch (e) { falhas++; }
     }
-    if (!novas.length) return;
-    var fotos = atuais.concat(novas);
-    await DB.update("propriedades", "id=eq." + encodeURIComponent(p.id), { fotos: fotos });
-    p.fotos = fotos;
+    if (novas.length) {
+      var fotos = atuais.concat(novas);
+      await DB.update("propriedades", "id=eq." + encodeURIComponent(p.id), { fotos: fotos });
+      p.fotos = fotos;
+    }
+    if (falhas) throw new Error(novas.length + " foto(s) salva(s), mas " + falhas + " não subiram. Tente enviar essas de novo em \"Fotos\".");
   }
   async function salvarOrdemFotos(p, fotos) {
     await DB.update("propriedades", "id=eq." + encodeURIComponent(p.id), { fotos: fotos });
@@ -3061,7 +3105,7 @@
       var inp = document.getElementById("imv-input");
       if (inp) inp.addEventListener("change", async function () {
         toast("Enviando fotos…");
-        try { await enviarFotosImovel(p, inp.files); toast("Fotos salvas."); } catch (e) { toast("Erro ao enviar: " + e.message); }
+        try { await enviarFotosImovel(p, inp.files, function (n, t) { toast("Enviando foto " + n + " de " + t + "…"); }); toast("Fotos salvas."); } catch (e) { toast(e.message); }
         desenhar();
       });
       qsa("[data-rm]", body).forEach(function (b) {
@@ -3081,9 +3125,12 @@
     document.getElementById("overlay").hidden = false;
   }
 
-  function openAddPropertyModal() {
+  // editId: abre o mesmo formulário já preenchido, para editar um imóvel cadastrado
+  function openAddPropertyModal(editId) {
+    var editando = typeof editId === "string" ? findProp(editId) : null;
     document.getElementById("modal-body").innerHTML =
-      '<div class="modal-head"><h3 style="font-size:19px;">Novo imóvel</h3><button class="modal-close" id="modal-close">' + ICONS.close + '</button></div>' +
+      '<div class="modal-head"><h3 style="font-size:19px;">' + (editando ? "Editar imóvel" : "Novo imóvel") + '</h3><button class="modal-close" id="modal-close">' + ICONS.close + '</button></div>' +
+      (editando ? '' :
       // descrever falando: o microfone (voz.js) escreve, e a IA preenche os campos só com o que foi dito
       '<div class="card np-voz-card np-rapido"><div class="np-rapido-h"><span class="np-rapido-tag">Cadastro rápido</span><b>Fale sobre o imóvel e mande as fotos</b></div>' +
       '<div class="np-passos"><span><i>1</i>Toque no microfone e descreva</span><span><i>2</i>Adicione as fotos</span><span><i>3</i>Confira e salve</span></div>' +
@@ -3096,7 +3143,7 @@
       '<div style="display:flex;gap:8px;"><input type="url" id="np-link" placeholder="Cole o link do anúncio (ZAP, VivaReal, OLX, QuintoAndar...)" style="flex:1;min-width:0;">' +
       '<button class="btn btn-ghost" type="button" id="np-importar">Importar</button></div>' +
       '<div id="np-imp-msg" style="font-size:12px;margin-top:6px;opacity:.8;"></div>' +
-      '<div id="np-imp-fotos" hidden style="margin-top:10px;"></div></div>' +
+      '<div id="np-imp-fotos" hidden style="margin-top:10px;"></div></div>') +
       '<div class="form-grid">' +
       '<label class="full">Título<input type="text" id="np-titulo" placeholder="Ex: Cobertura duplex na Praia de Iracema"></label>' +
       '<label>Bairro<input type="text" id="np-bairro" placeholder="Ex: Iracema"></label>' +
@@ -3108,14 +3155,55 @@
       '<label>Quartos<input type="number" id="np-quartos" value="0"></label>' +
       '<label>Vagas<input type="number" id="np-vagas" value="0"></label>' +
       '<label class="full">Diferenciais (separe por vírgula)<textarea id="np-dif" rows="2" placeholder="Vista para o mar, Reformado, Aceita permuta"></textarea></label>' +
-      '<label class="full">Fotos do imóvel (opcional, até 10 — JPG, PNG ou WEBP)<input type="file" id="np-fotos" accept="image/jpeg,image/png,image/webp" multiple></label>' +
+      '<label>Suítes<input type="number" id="np-suites" value="0"></label>' +
+      '<label class="full">Descrição (opcional — aparece na página do imóvel e na prévia do link)<textarea id="np-desc" rows="4" placeholder="Conte o que o imóvel tem de melhor: posição, vista, lazer do condomínio, documentação…"></textarea></label>' +
+      (editando ? '<p class="full" style="font-size:12px;opacity:.75;margin:0;">Para trocar, reordenar ou adicionar fotos, use o botão "Fotos" no card do imóvel.</p>'
+        : '<label class="full">Fotos do imóvel (opcional, até 30 — JPG, PNG ou WEBP)<input type="file" id="np-fotos" accept="image/jpeg,image/png,image/webp" multiple></label>') +
       '</div>' +
       '<div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">' +
       '<button class="btn btn-ghost" id="np-cancel">Cancelar</button>' +
-      '<button class="btn btn-primary" id="np-save">Adicionar imóvel</button></div>';
+      '<button class="btn btn-primary" id="np-save">' + (editando ? "Salvar alterações" : "Adicionar imóvel") + '</button></div>';
     document.getElementById("overlay").hidden = false;
     document.getElementById("modal-close").addEventListener("click", closeModal);
     document.getElementById("np-cancel").addEventListener("click", closeModal);
+    if (editando) {
+      var pv = function (id, v) { if (v !== null && v !== undefined) document.getElementById(id).value = v; };
+      pv("np-titulo", editando.titulo); pv("np-bairro", editando.bairro); pv("np-cidade", editando.cidade);
+      pv("np-tipo", editando.tipo); pv("np-finalidade", editando.finalidade); pv("np-preco", editando.preco || "");
+      pv("np-m2", editando.area_m2 || ""); pv("np-quartos", editando.quartos || 0); pv("np-vagas", editando.vagas || 0);
+      pv("np-suites", editando.suites || 0); pv("np-desc", editando.descricao || "");
+      document.getElementById("np-dif").value = (Array.isArray(editando.diferenciais) ? editando.diferenciais : []).join(", ");
+      document.getElementById("np-save").addEventListener("click", async function () {
+        var titulo = document.getElementById("np-titulo").value.trim();
+        if (!titulo) { toast("Dê um título ao imóvel."); return; }
+        var bairro = document.getElementById("np-bairro").value.trim();
+        var cidade = document.getElementById("np-cidade").value.trim() || "Fortaleza · CE";
+        var mudou = {
+          titulo: titulo, bairro: bairro || null, cidade: cidade,
+          tipo: document.getElementById("np-tipo").value,
+          finalidade: document.getElementById("np-finalidade").value,
+          preco: Number(document.getElementById("np-preco").value) || 0,
+          area_m2: Number(document.getElementById("np-m2").value) || 0,
+          quartos: Number(document.getElementById("np-quartos").value) || 0,
+          suites: Number(document.getElementById("np-suites").value) || 0,
+          vagas: Number(document.getElementById("np-vagas").value) || 0,
+          diferenciais: document.getElementById("np-dif").value.split(",").map(function (x) { return x.trim(); }).filter(Boolean),
+          descricao: document.getElementById("np-desc").value.trim() || null
+        };
+        if ((editando.bairro || "") !== (bairro || "") || (editando.cidade || "") !== cidade) {
+          if (!editando.endereco || editando.endereco === ((editando.bairro || "") + ", " + (editando.cidade || ""))) mudou.endereco = (bairro || "") + ", " + cidade;
+        }
+        var btn = this; btn.disabled = true;
+        try {
+          await DB.update("propriedades", "id=eq." + encodeURIComponent(editando.id), mudou);
+          Object.keys(mudou).forEach(function (k) { editando[k] = mudou[k]; });
+          closeModal(); renderImoveis();
+          toast("Imóvel atualizado.");
+        } catch (err) { toast("Erro ao salvar: " + err.message); }
+        finally { btn.disabled = false; }
+      });
+      return;
+    }
     var fotosImportadas = [];
     var todasImportadas = [];
     var arquivosFotos = null; // Files já baixados (pra "Baixar todas" funcionar no celular sem perder o toque)
@@ -3255,9 +3343,10 @@
         preco: Number(document.getElementById("np-preco").value) || 0,
         area_m2: Number(document.getElementById("np-m2").value) || 0,
         quartos: Number(document.getElementById("np-quartos").value) || 0,
-        suites: 0,
+        suites: Number(document.getElementById("np-suites").value) || 0,
         vagas: Number(document.getElementById("np-vagas").value) || 0,
-        diferenciais: diferenciais
+        diferenciais: diferenciais,
+        descricao: document.getElementById("np-desc").value.trim() || null
       };
       var arqsSel = document.getElementById("np-fotos").files;
       if (fotosImportadas.length && !(arqsSel && arqsSel.length)) payload.fotos = fotosImportadas;
@@ -3268,7 +3357,7 @@
         var arqs = document.getElementById("np-fotos").files;
         if (arqs && arqs.length) {
           btn.textContent = "Enviando fotos…";
-          try { await enviarFotosImovel(rows[0], arqs); } catch (e2) { toast("Imóvel salvo, mas as fotos falharam: " + e2.message); }
+          try { await enviarFotosImovel(rows[0], arqs, function (n, t) { btn.textContent = "Enviando foto " + n + " de " + t + "…"; }); } catch (e2) { toast("Imóvel salvo. " + e2.message); }
         }
         closeModal(); renderImoveis();
         toast("Imóvel adicionado.");

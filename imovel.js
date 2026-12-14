@@ -111,7 +111,9 @@
   }
 
   function compartilhamento(titulo, resumo) {
-    var link = location.href.split("#")[0];
+    // link curto /i/<id>: é ele que mostra a foto de capa e a descrição na prévia do WhatsApp/Instagram
+    var idImovel = new URLSearchParams(location.search).get("id") || "";
+    var link = idImovel ? location.origin + "/i/" + encodeURIComponent(idImovel) : location.href.split("#")[0];
     var texto = "Olha esse imóvel: " + titulo + (resumo ? " (" + resumo + ")" : "") + "\n" + link;
     $("sh-wa").href = "https://wa.me/?text=" + encodeURIComponent(texto);
     async function copiar() {

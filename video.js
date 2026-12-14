@@ -218,6 +218,15 @@
     window.open(destino, "_blank", "noopener");
     V.toast("Vídeo baixado e legenda copiada. No Instagram: Criar → escolha o vídeo → cole a legenda.");
   }
+  // botão "📲 Postar no Instagram" + a explicação do que acontece ao tocar (celular: abre o app; computador: baixa e abre o Instagram)
+  function botaoPostarIg(blob, nome, usuario, comMusica, id) {
+    var celular = podeMandarArquivo(blob, nome);
+    return '<button class="vd-btn pri" id="' + (id || "vd-ig") + '" style="flex:none">📲 Postar no Instagram' + (usuario ? ' (@' + esc(usuario) + ')' : '') + '</button>' +
+      '<p class="vd-hint">' + (celular
+        ? 'Toque em <b>Postar no Instagram</b> e escolha <b>Instagram → Reels</b>. A legenda já fica copiada: é só colar.' + (comMusica ? ' Lá, toque no ícone de <b>música 🎵</b> e escolha a sua.' : '')
+        : 'O vídeo é baixado, a legenda é copiada e abrimos o seu Instagram. Lá, clique em <b>Criar</b>, escolha o vídeo baixado e cole a legenda.' + (comMusica ? ' Para pôr música do Instagram, poste pelo app do celular.' : '')) + '</p>';
+  }
+  function usuarioIg() { var c = V.state && V.state.igConta && V.state.igConta.status === "ativo" ? V.state.igConta : null; return c && c.username ? c.username : ""; }
   // Instagram só aceita MP4 normal: reorganiza o MP4 fragmentado do gravador (sem recomprimir)
   async function mp4Normal(blob) {
     if (!/mp4/i.test(blob.type || "") || !V.remuxMp4) return blob;
@@ -1148,14 +1157,10 @@
         var igUser = igC && igC.username ? igC.username : "";
         var legPronta = [rs.hook, "📲 Fotos e detalhes: link na bio"].filter(Boolean).join("\n\n");
         abrir(cab("🎬 Reels pronto") + '<video class="vd-player" controls playsinline loop autoplay src="' + url(blob) + '"></video>' +
-          (rs.musicaInsta
-            ? '<button class="vd-btn pri" id="vd-ig" style="flex:none">📲 Poste no Instagram' + (igUser ? ' (@' + esc(igUser) + ')' : '') + '</button>' +
-              '<p class="vd-hint">' + (podeMandarArquivo(blob, nome)
-                ? 'Toque em <b>Poste no Instagram</b>, escolha <b>Instagram → Reels</b>, toque no ícone de <b>música 🎵</b> e escolha a sua. A legenda já fica copiada: é só colar.'
-                : 'O vídeo é baixado, a legenda é copiada e abrimos o seu Instagram. Lá, clique em <b>Criar</b>, escolha o vídeo baixado e cole a legenda. Para pôr música do Instagram, poste pelo app do celular.') + '</p>'
-            : "") +
-          (podeAgendar(blob) ? '<button class="vd-btn' + (rs.musicaInsta ? "" : " pri") + '" id="vd-ag" style="flex:none">' + (rs.musicaInsta ? "📅 Agendar para postar pelo app" : "📅 Agendar no Instagram") + '</button>' : "") +
-          '<div class="vd-row"><button class="vd-btn' + (podeAgendar(blob) || rs.musicaInsta ? "" : " pri") + '" id="vd-dl">Baixar vídeo</button>' + (PODE_COMPARTILHAR && !rs.musicaInsta ? '<button class="vd-btn" id="vd-sh">Compartilhar</button>' : "") + '</div>' +
+          // 📲 Postar no Instagram agora (igual ao carrossel): sempre disponível, com ou sem música do Instagram
+          botaoPostarIg(blob, nome, igUser, rs.musicaInsta) +
+          (podeAgendar(blob) ? '<button class="vd-btn" id="vd-ag" style="flex:none">' + (rs.musicaInsta ? "📅 Agendar para postar pelo app" : "📅 Agendar no Instagram") + '</button>' : "") +
+          '<div class="vd-row"><button class="vd-btn" id="vd-dl">Baixar vídeo</button>' + (PODE_COMPARTILHAR && !rs.musicaInsta ? '<button class="vd-btn" id="vd-sh">Compartilhar</button>' : "") + '</div>' +
           '<button class="vd-btn" id="rl-volta" style="flex:none">Editar de novo</button>' +
           '<p class="vd-hint">Formato ' + extDe(blob.type).toUpperCase() + ' 9:16. ' + (extDe(blob.type) === "webm" ? "Se o Instagram não aceitar o WEBM, gere pelo Chrome atualizado, que grava MP4." : "Pronto para postar no Instagram.") + '</p>');
         $("vd-dl").onclick = function () { baixar(blob, nome); };
@@ -1899,7 +1904,8 @@
   function telaPrevia(blob, palavras, dur) {
     var nome = "video-vitrine";
     abrir(cab("Seu vídeo") + '<video class="vd-player" controls playsinline src="' + url(blob) + '"></video>' +
-      (podeAgendar(blob) ? '<button class="vd-btn pri" id="vd-ag" style="flex:none">📅 Agendar no Instagram</button>' : "") +
+      botaoPostarIg(blob, nome, usuarioIg(), false) +
+      (podeAgendar(blob) ? '<button class="vd-btn" id="vd-ag" style="flex:none">📅 Agendar no Instagram</button>' : "") +
       '<div class="vd-row"><button class="vd-btn" id="vd-dl">Baixar</button>' + (PODE_COMPARTILHAR ? '<button class="vd-btn" id="vd-sh">Compartilhar</button>' : "") + '<button class="vd-btn" id="vd-de-novo">Regravar</button></div>' +
       (LEGENDA_OK
         ? (palavras.length >= 3 ? '<button class="vd-btn" id="vd-leg" style="flex:none">Gerar vídeo com legenda</button><p class="vd-hint">Refaz o vídeo com legenda animada em tempo real (dura o mesmo que o vídeo). Mantenha a tela aberta.</p>'
@@ -1910,6 +1916,8 @@
     $("vd-dl").onclick = function () { baixar(blob, nome); };
     if ($("vd-sh")) $("vd-sh").onclick = function () { compartilhar(blob, nome, fluxo.legenda); };
     if ($("vd-ag")) $("vd-ag").onclick = function () { agendarGravado(blob); };
+    var blobIg = blob; mp4Normal(blob).then(function (b2) { blobIg = b2; });   // prepara antes do toque (o celular exige o compartilhar logo no toque)
+    $("vd-ig").onclick = function () { posteNoInstagram(blobIg, nome, fluxo.legenda || "", usuarioIg()); };
     $("vd-de-novo").onclick = telaGravacao;
     if ($("vd-leg")) $("vd-leg").onclick = async function () {
       var b = this; b.disabled = true;
@@ -1918,12 +1926,15 @@
         var out = await gerarLegenda(blob, palavras, function (n) { var el = $("vd-pb"); if (el) { el.style.width = n + "%"; $("vd-pt").textContent = "Gerando vídeo com legenda… " + n + "%"; } });
         if (!out || !root || root.hidden) return;
         abrir(cab("Vídeo com legenda") + '<video class="vd-player" controls playsinline src="' + url(out) + '"></video>' +
-          (podeAgendar(out) ? '<button class="vd-btn pri" id="vd-ag2" style="flex:none">📅 Agendar no Instagram</button>' : "") +
+          botaoPostarIg(out, nome + "-legenda", usuarioIg(), false, "vd-ig2") +
+          (podeAgendar(out) ? '<button class="vd-btn" id="vd-ag2" style="flex:none">📅 Agendar no Instagram</button>' : "") +
           '<div class="vd-row"><button class="vd-btn" id="vd-dl2">Baixar</button>' + (PODE_COMPARTILHAR ? '<button class="vd-btn" id="vd-sh2">Compartilhar</button>' : "") + '<button class="vd-btn" id="vd-de-novo2">Regravar</button></div>' +
           '<button class="vd-btn" id="vd-orig" style="flex:none">Voltar ao vídeo original</button>');
         $("vd-dl2").onclick = function () { baixar(out, nome + "-legenda"); };
         if ($("vd-sh2")) $("vd-sh2").onclick = function () { compartilhar(out, nome + "-legenda", fluxo.legenda); };
         if ($("vd-ag2")) $("vd-ag2").onclick = function () { agendarGravado(out); };
+        var outIg = out; mp4Normal(out).then(function (b2) { outIg = b2; });
+        $("vd-ig2").onclick = function () { posteNoInstagram(outIg, nome + "-legenda", fluxo.legenda || "", usuarioIg()); };
         $("vd-de-novo2").onclick = telaGravacao;
         $("vd-orig").onclick = function () { telaPrevia(blob, palavras, dur); };
       } catch (e) { b.disabled = false; $("vd-lp").innerHTML = '<p class="vd-hint">Não consegui gerar a legenda: ' + esc(e.message) + '</p>'; }

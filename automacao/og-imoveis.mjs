@@ -37,7 +37,7 @@ function textos(p) {
   const precoTxt = p.preco ? brl(p.preco) + (aluguel ? "/mês" : "") : "";
   const onde = [p.bairro, (p.cidade || "").split("·")[0].trim()].filter(Boolean).join(", ");
   const specs = [];
-  if (p.area_m2) specs.push(`${Number(p.area_m2)} m²`);
+  if (p.area_m2) specs.push(`${Number(p.area_m2).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} m²`);
   if (p.tipo !== "terreno") {
     if (p.quartos) specs.push(plural(p.quartos, "quarto", "quartos"));
     if (p.suites) specs.push(plural(p.suites, "suíte", "suítes"));

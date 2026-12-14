@@ -200,7 +200,20 @@
   var standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone;
   if (ios && !standalone) window.addEventListener("load", function () { setTimeout(botaoInstalar, 1500); });
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () { }); });
+    window.addEventListener("load", function () {
+      var tinhaVersao = !!navigator.serviceWorker.controller, recarregou = false;
+      navigator.serviceWorker.register("sw.js").then(function (reg) {
+        // app instalado no celular fica aberto por dias: ao voltar para ele, procura versão nova
+        document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") reg.update().catch(function () { }); });
+      }).catch(function () { });
+      // versão nova ativou: recarrega uma vez para o app já abrir com as telas atualizadas (só se não houver janela aberta por cima)
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        if (!tinhaVersao || recarregou) return;
+        var ocupado = document.getElementById("overlay") && !document.getElementById("overlay").hidden;
+        if (ocupado || document.querySelector(".vd-card")) return;
+        recarregou = true; location.reload();
+      });
+    });
   }
 
   /* ---------------- gancho de telas ---------------- */

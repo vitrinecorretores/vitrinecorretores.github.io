@@ -76,6 +76,8 @@
     ".rl-ia{border:1px solid #27272A;background:#0D0D10;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}.rl-ia>b{font-size:14px}",
     ".rl-sec{background:#111113;border:1px solid #27272A;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}",
     ".rl-sec>h4{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}.rl-sec>h4 i{font-style:normal;width:22px;height:22px;border-radius:50%;background:#27272A;font-size:12px;display:inline-flex;align-items:center;justify-content:center}",
+    ".rl-mais>summary{cursor:pointer;list-style:none;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}.rl-mais>summary::-webkit-details-marker{display:none}.rl-mais>summary span{font-weight:500;font-size:12.5px;color:#A1A1AA;margin-left:auto}.rl-mais>summary::after{content:'▾';color:#A1A1AA;transition:transform .15s}.rl-mais[open]>summary::after{transform:rotate(180deg)}.rl-mais{display:block}.rl-mais>:not(summary){margin-top:12px}",
+    ".rl-sub>summary{cursor:pointer;font-size:13px;color:#A1A1AA}.rl-sub{display:block}.rl-sub>:not(summary){margin-top:10px}.rl-ou{text-align:center;font-size:12px;color:#71717A}",
     ".rl-resumo{background:#111113;border:1px solid #27272A;border-radius:12px;padding:10px 12px;font-size:13px;display:grid;gap:4px}.rl-resumo b{color:" + LIMA + ";font-weight:700}.rl-resumo span{color:#A1A1AA}",
     ".rl-uso{border:1px solid " + LIMA + ";background:rgba(212,255,63,.07);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}",
     ".rl-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:#0A0A0A;background:" + LIMA + ";border-radius:999px;padding:3px 10px;align-self:flex-start}",
@@ -978,57 +980,60 @@
   function telaReels() {
     var mp4 = !!escolherMime(["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4"]);
     function mmss(x) { x = Math.max(0, Math.round(x || 0)); return Math.floor(x / 60) + ":" + String(x % 60).padStart(2, "0"); }
-    var musicaUso = rs.musicaInsta ? "Escolher no Instagram" : rs.trilha ? nomeTrilha(rs.trilha) : rs.musica ? (rs.musicaNome || "Arquivo do aparelho") : "Sem música";
-    var narrUso = rs.narr ? "Narração gravada" + (rs.narrDur ? " (" + mmss(rs.narrDur) + ")" : "") : "Sem narração";
-    var lay = LAYOUTS_RL[rs.layout || "padrao"];
+    var ab = rs.abertos || (rs.abertos = {});
+    if (rs.narr || rs.narrPend) ab.narr = true;
+    function aberto(k) { return ab[k] ? " open" : ""; }
+    var ia = rs.ia || (rs.ia = { voz: "masc_grave", estilo: "natural", tom: "normal", velocidade: "normal" });
+    function chips(campo, ops) {
+      return '<div class="rl-chips">' + ops.map(function (o) { return '<button class="rl-c' + (ia[campo] === o[0] ? " on" : "") + '" data-ia="' + campo + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join("") + '</div>';
+    }
+    // tela enxuta: prévia + 3 passos (estilo, música, texto); narração e personalização ficam recolhidas até a pessoa abrir
     abrir(cab("🎬 Reels do imóvel") + '<div class="rl-grid rl-uma"><div class="rl-lado">' +
-      '<section class="rl-sec rl-topo"><h4>✍️ Texto</h4>' +
-      '<div class="rl-lb">Frase de abertura (primeiros 2 segundos)</div><input type="text" id="rl-hook" maxlength="90" value="' + esc(rs.hook) + '">' +
-      '</section>' +
-      '<div class="rl-colpv"><div class="rl-pv"><canvas id="rl-cv" width="540" height="960"></canvas></div><div id="rl-recslot"></div>' +
-      '<div class="rl-resumo"><div><span>Em uso no vídeo:</span></div>' +
-        '<div>🎨 <b>' + esc(ESTILOS[rs.key].nome) + '</b>' + (lay ? ' · ' + esc(lay.nome) : '') + '</div>' +
-        '<div>🎵 <b>' + esc(musicaUso) + '</b></div><div>🎙️ <b>' + esc(narrUso) + '</b></div></div>' +
-      '</div></div><div class="rl-ctl">' +
-      '<section class="rl-sec"><h4><i>1</i>Narração e música</h4>' +
-      '<div class="rl-lb">Narração</div>' +
+      '<div class="rl-colpv"><div class="rl-pv"><canvas id="rl-cv" width="540" height="960"></canvas></div><div id="rl-recslot"></div></div>' +
+      '</div><div class="rl-ctl">' +
+      // 1) estilo
+      '<section class="rl-sec"><h4><i>1</i>Estilo do vídeo</h4>' +
+      '<div class="rl-est">' + Object.keys(ESTILOS).map(function (k) {
+        return '<button class="rl-e' + (k === rs.key ? " on" : "") + '" data-k="' + k + '" title="' + esc(ESTILOS[k].desc) + '"><b>' + ESTILOS[k].nome + '</b></button>';
+      }).join("") + '</div></section>' +
+      // 2) música
+      '<section class="rl-sec"><h4><i>2</i>Música</h4><div class="rl-chips" id="rl-mus-op">' +
+        '<button class="rl-c' + (!rs.musica && !rs.musicaInsta ? " on" : "") + '" data-mus="">Sem música</button>' +
+        TRILHAS.map(function (t) { return '<button class="rl-c' + (rs.trilha === t.id ? " on" : "") + '" data-mus="t:' + t.id + '" title="' + t.desc + '">▶ ' + t.nome + '</button>'; }).join("") +
+        '<button class="rl-c' + (rs.musica && !rs.trilha ? " on" : "") + '" data-mus="arquivo">📁 ' + (rs.musica && !rs.trilha ? esc(rs.musicaNome) : "Do aparelho") + '</button>' +
+        '<button class="rl-c' + (rs.musicaInsta ? " on" : "") + '" data-mus="insta">🎵 Escolher no Instagram</button></div>' +
+      (rs.musicaInsta ? '<p class="vd-hint" style="margin:0">O vídeo sai sem música; você escolhe a música no Instagram na hora de postar.</p>' : '') +
+      '<input type="file" id="rl-file" accept="audio/*" hidden></section>' +
+      // 3) frase de abertura
+      '<section class="rl-sec"><h4><i>3</i>Frase de abertura</h4>' +
+      '<input type="text" id="rl-hook" maxlength="90" value="' + esc(rs.hook) + '" aria-label="Frase de abertura (aparece nos primeiros 2 segundos)"></section>' +
+      // narração (opcional, recolhida)
+      '<details class="rl-sec rl-mais" data-ab="narr"' + aberto("narr") + '><summary>🎙️ Narração <span>' + (rs.narr ? "✓ em uso" + (rs.narrDur ? " · " + mmss(rs.narrDur) : "") : "opcional") + '</span></summary>' +
       (rs.narrPend
         ? '<div class="rl-pend"><span class="rl-badge">Nova gravação · ' + mmss(rs.narrPendDur) + ' · ouça antes de usar</span>' +
           '<audio controls src="' + (rs.narrPendUrl || (rs.narrPendUrl = url(rs.narrPend))) + '" style="width:100%"></audio>' +
           '<div class="vd-row"><button class="vd-btn pri" id="rl-pend-ok">✓ Usar esta narração</button><button class="vd-btn" id="rl-pend-x">🗑 Apagar</button></div>' +
           '<button class="vd-btn" id="rl-pend-re" style="flex:none">🎙️ Gravar de novo</button></div>' : '') +
       (rs.narr
-        ? '<div class="rl-uso"><span class="rl-badge">✓ Em uso no vídeo' + (rs.narrDur ? ' · ' + mmss(rs.narrDur) : '') + '</span>' +
-          '<p class="vd-hint" style="margin:0">O vídeo foi ajustado para durar o mesmo que a narração' + (rs.narrDur ? ' (' + mmss(Math.min(90, rs.narrDur + 1.2)) + ' no total)' : '') + ', com os cortes no ritmo da música.</p>' +
-          '<audio controls id="rl-nar-a" src="' + (rs.narrUrl || (rs.narrUrl = url(rs.narr))) + '" style="width:100%"></audio>' +
-          '<div class="vd-row"><button class="vd-btn" id="rl-nar-rec">🎙️ Regravar</button><button class="vd-btn" id="rl-nar-x">🗑 Remover do vídeo</button></div></div>'
-        : (rs.narrPend ? '' : '<div class="vd-row"><button class="vd-btn" id="rl-nar-rec">🎙️ Gravar narração</button><button class="vd-btn" id="rl-nar-f">Escolher áudio</button></div>')) +
-      '<input type="file" id="rl-nar-file" accept="audio/*" hidden>' +
-      '<textarea id="rl-nar-t" placeholder="Texto da narração (opcional, aparece grande sobre a prévia como guia de leitura)" style="min-height:70px">' + esc(rs.narrTexto || "") + '</textarea>' +
-      '<button class="vd-btn" id="rl-nar-g" style="flex:none">Gerar texto da narração</button>' +
-      (function () {
-        var ia = rs.ia || (rs.ia = { voz: "masc_grave", estilo: "natural", tom: "normal", velocidade: "normal" });
-        function chips(campo, ops) {
-          return '<div class="rl-chips">' + ops.map(function (o) { return '<button class="rl-c' + (ia[campo] === o[0] ? " on" : "") + '" data-ia="' + campo + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join("") + '</div>';
-        }
-        return '<div class="rl-ia"><b>🤖 Narração com IA</b>' +
-          '<p class="vd-hint" style="margin:0">A IA lê o texto da narração acima. Escolha a voz e o jeito de falar.</p>' +
-          '<div class="rl-lb">Voz</div>' + chips("voz", [["masc_grave", "Masculina grave"], ["masc_suave", "Masculina suave"], ["masc_animada", "Masculina animada"], ["fem_firme", "Feminina firme"], ["fem_suave", "Feminina suave"], ["fem_animada", "Feminina animada"]]) +
-          '<div class="rl-lb">Jeito de falar</div>' + chips("estilo", [["natural", "Natural"], ["suave", "Mais suave"], ["animado", "Mais animado"], ["elegante", "Elegante (alto padrão)"], ["empolgado", "Empolgado"]]) +
-          '<div class="rl-lb">Tom</div>' + chips("tom", [["grave", "Mais grave"], ["normal", "Normal"], ["agudo", "Mais agudo"]]) +
-          '<div class="rl-lb">Velocidade</div>' + chips("velocidade", [["lenta", "Mais lenta"], ["normal", "Normal"], ["rapida", "Mais rápida"]]) +
-          '<button class="vd-btn pri" id="rl-ia-gerar" style="flex:none">🤖 Gerar narração com IA</button></div>';
-      })() +
-      '<p class="vd-hint">Use fone de ouvido para a música da prévia não entrar no microfone. Durante a gravação a prévia toca sem música.</p>' +
-      '<div class="rl-lb">Música</div><div class="rl-chips" id="rl-mus-op">' +
-        '<button class="rl-c' + (!rs.musica && !rs.musicaInsta ? " on" : "") + '" data-mus="">Sem música</button>' +
-        TRILHAS.map(function (t) { return '<button class="rl-c' + (rs.trilha === t.id ? " on" : "") + '" data-mus="t:' + t.id + '" title="' + t.desc + '">▶ ' + t.nome + '</button>'; }).join("") +
-        '<button class="rl-c' + (rs.musica && !rs.trilha ? " on" : "") + '" data-mus="arquivo">📁 ' + (rs.musica && !rs.trilha ? esc(rs.musicaNome) : "Do aparelho") + '</button>' +
-        '<button class="rl-c' + (rs.musicaInsta ? " on" : "") + '" data-mus="insta">🎵 Escolher no Instagram</button></div>' +
-      '<p class="vd-hint dif">' + (rs.musicaInsta ? "O vídeo sai sem música. Na hora de postar, a Vitrine manda o vídeo para o app do Instagram e lá você escolhe a música da biblioteca deles."
-        : "As trilhas ▶ são da própria Vitrine: livres de direitos autorais e sem custo. Ou use um arquivo seu, ou escolha a música no Instagram.") + '</p>' +
-      '<input type="file" id="rl-file" accept="audio/*" hidden>' +
-      '</section><section class="rl-sec"><h4><i>2</i>Fonte</h4>' +
+        ? '<div class="rl-uso"><audio controls id="rl-nar-a" src="' + (rs.narrUrl || (rs.narrUrl = url(rs.narr))) + '" style="width:100%"></audio>' +
+          '<p class="vd-hint" style="margin:0">O vídeo acompanha a duração da narração.</p>' +
+          '<div class="vd-row"><button class="vd-btn" id="rl-nar-rec">🎙️ Regravar</button><button class="vd-btn" id="rl-nar-x">🗑 Remover</button></div></div>'
+        : (rs.narrPend ? '' :
+          '<textarea id="rl-nar-t" placeholder="Texto da narração (escreva ou gere com a IA)" style="min-height:70px">' + esc(rs.narrTexto || "") + '</textarea>' +
+          '<button class="vd-btn" id="rl-nar-g" style="flex:none">✍️ Gerar texto com IA</button>' +
+          '<div class="rl-lb">Voz da IA</div>' + chips("voz", [["masc_grave", "Masculina grave"], ["masc_suave", "Masculina suave"], ["masc_animada", "Masculina animada"], ["fem_firme", "Feminina firme"], ["fem_suave", "Feminina suave"], ["fem_animada", "Feminina animada"]]) +
+          '<details class="rl-sub" data-ab="voz"' + aberto("voz") + '><summary>Ajustar jeito de falar, tom e velocidade</summary>' +
+            '<div class="rl-lb">Jeito de falar</div>' + chips("estilo", [["natural", "Natural"], ["suave", "Mais suave"], ["animado", "Mais animado"], ["elegante", "Elegante (alto padrão)"], ["empolgado", "Empolgado"]]) +
+            '<div class="rl-lb">Tom</div>' + chips("tom", [["grave", "Mais grave"], ["normal", "Normal"], ["agudo", "Mais agudo"]]) +
+            '<div class="rl-lb">Velocidade</div>' + chips("velocidade", [["lenta", "Mais lenta"], ["normal", "Normal"], ["rapida", "Mais rápida"]]) +
+          '</details>' +
+          '<button class="vd-btn pri" id="rl-ia-gerar" style="flex:none">🤖 Narrar com IA</button>' +
+          '<div class="rl-ou">ou use a sua voz</div>' +
+          '<div class="vd-row"><button class="vd-btn" id="rl-nar-rec">🎙️ Gravar</button><button class="vd-btn" id="rl-nar-f">Escolher áudio</button></div>' +
+          '<p class="vd-hint" style="margin:0">Use fone de ouvido para a música não entrar no microfone.</p>')) +
+      '<input type="file" id="rl-nar-file" accept="audio/*" hidden></details>' +
+      // personalizar (recolhido)
+      '<details class="rl-sec rl-mais" data-ab="pers"' + aberto("pers") + '><summary>🎨 Personalizar <span>fonte, cor e layout</span></summary>' +
       '<div class="rl-lb">Fonte</div><div class="rl-chips">' + [["", "Do estilo"]].concat(Object.keys(FONTES_RL).map(function (k) { return [k, FONTES_RL[k].nome]; })).map(function (f) {
         var st = f[0] ? ' style="font-family:' + FONTES_RL[f[0]].css.replace(/"/g, "'") + ';font-weight:' + Math.min(FONTES_RL[f[0]].peso, 800) + '"' : "";
         return '<button class="rl-c' + ((rs.fonte || "") === f[0] ? " on" : "") + '" data-fonte="' + f[0] + '"' + st + '>' + f[1] + '</button>';
@@ -1036,17 +1041,13 @@
       '<div class="rl-lb">Cor de destaque</div><div class="rl-chips"><button class="rl-c' + (!rs.cor ? " on" : "") + '" data-cor="">Do estilo</button>' + Object.keys(CORES_RL).map(function (k) {
         return '<button class="rl-cor' + (rs.cor === k ? " on" : "") + '" data-cor="' + k + '" title="' + CORES_RL[k].nome + '" aria-label="' + CORES_RL[k].nome + '" style="background:' + CORES_RL[k].hex + '"></button>';
       }).join("") + '</div>' +
-      '</section><section class="rl-sec"><h4><i>3</i>Visual</h4>' +
-      '<div class="rl-lb">Estilo</div><div class="rl-est">' + Object.keys(ESTILOS).map(function (k) {
-        return '<button class="rl-e' + (k === rs.key ? " on" : "") + '" data-k="' + k + '"><b>' + ESTILOS[k].nome + '</b><span>' + ESTILOS[k].desc + '</span></button>';
-      }).join("") + '</div>' +
       '<div class="rl-lb">Layout das frases</div><div class="rl-est rl-lay">' + Object.keys(LAYOUTS_RL).map(function (k) {
         var on = (rs.layout || "padrao") === k;
-        return '<button class="rl-e' + (on ? " on" : "") + '" data-layout="' + k + '"><b>' + LAYOUTS_RL[k].nome + '</b><span>' + LAYOUTS_RL[k].desc + '</span></button>';
-      }).join("") + '</div>' +
-      '</section></div></div>' +
-      '<div class="rl-sticky"><button class="vd-btn pri" id="rl-exp" style="width:100%;flex:none">Exportar vídeo</button>' +
-      '<p class="vd-hint" style="margin-top:8px;text-align:center">' + (mp4 ? "Sai em MP4, pronto para o Instagram." : "Seu navegador grava em WEBM (o Instagram pode recusar). Prefira Chrome atualizado ou Safari 17+ para MP4.") + '</p></div>');
+        return '<button class="rl-e' + (on ? " on" : "") + '" data-layout="' + k + '" title="' + esc(LAYOUTS_RL[k].desc) + '"><b>' + LAYOUTS_RL[k].nome + '</b></button>';
+      }).join("") + '</div></details>' +
+      '</div></div>' +
+      '<div class="rl-sticky"><button class="vd-btn pri" id="rl-exp" style="width:100%;flex:none">Gerar vídeo</button>' +
+      (mp4 ? '' : '<p class="vd-hint" style="margin-top:8px;text-align:center">Este navegador grava em WEBM e o Instagram pode recusar. Prefira o Chrome ou o Safari atualizado.</p>') + '</div>');
     var cardEl = root.querySelector(".vd-card"); if (cardEl) cardEl.classList.add("rl-wide");
     rs.totalAtual = iniciarPrevia($("rl-cv"));
     // ao escolher qualquer opção, a tela rola sozinha até o vídeo para mostrar como ficou
@@ -1098,7 +1099,9 @@
       var f = this.files && this.files[0]; if (!f) return;
       rs.musica = f; rs.musicaUrl = null; rs.musicaNome = f.name.slice(0, 28); rs.trilha = null; rs.musicaInsta = false; rs.rolarVideo = true; telaReels();
     };
-    $("rl-nar-t").oninput = function () { rs.narrTexto = this.value; };
+    if ($("rl-nar-t")) $("rl-nar-t").oninput = function () { rs.narrTexto = this.value; };
+    // lembra o que a pessoa abriu/fechou (a tela é redesenhada a cada escolha)
+    Array.prototype.forEach.call(root.querySelectorAll("details[data-ab]"), function (d) { d.addEventListener("toggle", function () { ab[d.dataset.ab] = d.open; }); });
     if ($("rl-nar-rec")) $("rl-nar-rec").onclick = gravarNarracao;
     Array.prototype.forEach.call(root.querySelectorAll("[data-ia]"), function (b) {
       b.onclick = function () {
@@ -1106,9 +1109,9 @@
         Array.prototype.forEach.call(root.querySelectorAll('[data-ia="' + b.dataset.ia + '"]'), function (x) { x.classList.toggle("on", x === b); });
       };
     });
-    $("rl-ia-gerar").onclick = async function () {
+    if ($("rl-ia-gerar")) $("rl-ia-gerar").onclick = async function () {
       var texto = ($("rl-nar-t").value || "").trim();
-      if (texto.length < 5) { V.toast("Escreva o texto da narração ou toque em \"Gerar texto da narração\" primeiro."); $("rl-nar-t").focus(); return; }
+      if (texto.length < 5) { V.toast("Escreva o texto da narração ou toque em \"Gerar texto com IA\" primeiro."); $("rl-nar-t").focus(); return; }
       var b = this; b.disabled = true; b.textContent = "Gerando a voz… (até 30 s)";
       try {
         // tempo alvo = duração atual do vídeo (sem narração), para a voz caber no mesmo ritmo; depois o vídeo se ajusta à voz
@@ -1122,7 +1125,7 @@
         rs.narrPend = blob; rs.narrPendUrl = null; rs.narrPendDur = dur;
         telaReels();
         var pend = root.querySelector(".rl-pend"); if (pend) try { pend.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
-      } catch (e) { V.toast(e.message || "Não consegui gerar a narração."); b.disabled = false; b.textContent = "🤖 Gerar narração com IA"; }
+      } catch (e) { V.toast(e.message || "Não consegui gerar a narração."); b.disabled = false; b.textContent = "🤖 Narrar com IA"; }
     };
     if ($("rl-pend-ok")) $("rl-pend-ok").onclick = function () { rs.narr = rs.narrPend; rs.narrUrl = rs.narrPendUrl; rs.narrDur = rs.narrPendDur; rs.narrPend = null; rs.narrPendUrl = null; rs.rolarVideo = true; telaReels(); V.toast("Narração adicionada ao vídeo."); };
     if ($("rl-pend-x")) $("rl-pend-x").onclick = function () { rs.narrPend = null; rs.narrPendUrl = null; telaReels(); V.toast("Gravação apagada."); };
@@ -1135,13 +1138,13 @@
       telaReels();
     };
     if ($("rl-nar-x")) $("rl-nar-x").onclick = function () { rs.narr = null; rs.narrUrl = null; telaReels(); };
-    $("rl-nar-g").onclick = async function () {
+    if ($("rl-nar-g")) $("rl-nar-g").onclick = async function () {
       var b = this; b.disabled = true; b.textContent = "Escrevendo…";
       try {
         var p = rs.p, r = await V.callFunction("gerar-roteiro", { duracao: (rs.totalAtual || 30) > 45 ? 60 : 30, propriedade: { tipo: p.tipo, bairro: p.bairro, cidade: p.cidade, preco: p.preco, finalidade: p.finalidade, quartos: p.quartos, area_m2: p.area_m2, diferenciais: p.diferenciais || [] } });
         rs.narrTexto = [r.gancho, r.roteiro, r.cta].filter(Boolean).join("\n"); $("rl-nar-t").value = rs.narrTexto;
       } catch (e) { V.toast(e.message || "Não consegui gerar o texto."); }
-      b.disabled = false; b.textContent = "Gerar texto da narração";
+      b.disabled = false; b.textContent = "✍️ Gerar texto com IA";
     };
     $("rl-exp").onclick = async function () {
       pararPrevia();

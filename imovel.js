@@ -187,11 +187,17 @@
     var resumo = [p.preco ? brl(p.preco) + (aluguel ? "/mês" : "") : "", p.bairro || ""].filter(Boolean).join(" · ");
     compartilhamento(titulo, resumo);
 
+    // botões de contato: sempre levam ao WhatsApp/telefone do corretor dono do imóvel (cadastrado em "Minha marca")
     var fone = foneWa(p.corretor_telefone);
     if (fone) {
-      var texto = "Olá! Vi o imóvel \"" + titulo + "\"" + (p.bairro ? " em " + p.bairro : "") + " (" + location.href + ") e gostaria de mais informações.";
-      $("cta").href = "https://wa.me/" + fone + "?text=" + encodeURIComponent(texto);
-      $("cta").addEventListener("click", function () { evento(p.id, "whatsapp"); });
+      var linkCurto = location.origin + "/i/" + encodeURIComponent(p.id);
+      var texto = "Olá! Vi o imóvel \"" + titulo + "\"" + (p.bairro ? " em " + p.bairro : "") + " (" + linkCurto + ") e gostaria de mais informações.";
+      var wa = "https://wa.me/" + fone + "?text=" + encodeURIComponent(texto), tel = "tel:+" + fone;
+      $("cta").href = wa; $("ct-wa").href = wa;
+      $("cta-tel").href = tel; $("ct-tel").href = tel; $("cta-tel").hidden = false;
+      var d = fone.slice(2); $("ct-tel-n").textContent = (d.length === 11 ? "(" + d.slice(0, 2) + ") " + d.slice(2, 7) + "-" + d.slice(7) : d.length === 10 ? "(" + d.slice(0, 2) + ") " + d.slice(2, 6) + "-" + d.slice(6) : d);
+      $("contatos").hidden = false;
+      [$("cta"), $("ct-wa")].forEach(function (a) { a.addEventListener("click", function () { evento(p.id, "whatsapp"); }); });
     } else { $("cta").hidden = true; }
     $("cta-bar").hidden = false;
     $("msg").hidden = true; $("conteudo").hidden = false;

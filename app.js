@@ -2965,6 +2965,47 @@
       '</div>';
   }
   // link curto com prévia (foto de capa + descrição): /i/<id> é gerado pelo workflow og-imoveis e leva para imovel.html?id=<id>
+  // WhatsApp do corretor: é para ele que vão os botões de contato da página pública dos imóveis dele
+  function foneDigitos(t) { var d = String(t || "").replace(/\D/g, ""); if (d.length >= 12 && d.indexOf("55") === 0) d = d.slice(2); return d; }
+  function foneValido(t) { var d = foneDigitos(t); return d.length === 10 || d.length === 11; }
+  function foneBonito(t) {
+    var d = foneDigitos(t);
+    if (d.length === 11) return "(" + d.slice(0, 2) + ") " + d.slice(2, 7) + "-" + d.slice(7);
+    if (d.length === 10) return "(" + d.slice(0, 2) + ") " + d.slice(2, 6) + "-" + d.slice(6);
+    return String(t || "");
+  }
+  function mascaraFone(el) {
+    el.addEventListener("input", function () {
+      var d = foneDigitos(el.value).slice(0, 11), v = d;
+      if (d.length > 2) v = "(" + d.slice(0, 2) + ") " + d.slice(2);
+      if (d.length > 6) v = "(" + d.slice(0, 2) + ") " + d.slice(2, d.length === 11 ? 7 : 6) + "-" + d.slice(d.length === 11 ? 7 : 6);
+      el.value = v;
+    });
+  }
+  async function salvarWhatsCorretor(valor) {
+    var tel = foneBonito(valor);
+    await DB.update("profiles", "id=eq." + state.profile.id, { telefone: tel });
+    state.profile.telefone = tel;
+    return tel;
+  }
+  // pede o WhatsApp antes de copiar o link, para os botões da página levarem o cliente até o corretor certo
+  function pedirWhatsCorretor(depois) {
+    document.getElementById("modal-body").innerHTML =
+      '<div class="modal-head"><h3 style="font-size:19px;">Seu WhatsApp na página do imóvel</h3><button class="modal-close" id="modal-close">' + ICONS.close + '</button></div>' +
+      '<p style="margin:0 0 12px;color:var(--ink-muted);font-size:14px;">Quem abrir o link e tocar em <b>Falar com o corretor</b> ou <b>Ligar</b> vai direto para este número. Vale para todos os seus imóveis e dá para trocar depois em <b>Minha marca</b>.</p>' +
+      '<label style="display:block;font-size:13px;">WhatsApp com DDD<input type="tel" id="pw-tel" inputmode="tel" autocomplete="tel" placeholder="(85) 99999-9999" style="display:block;width:100%;margin-top:6px;" value="' + escapeHtml(state.profile.telefone || "") + '"></label>' +
+      '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;"><button class="btn btn-ghost" id="pw-cancel">Cancelar</button><button class="btn btn-primary" id="pw-ok">Salvar e copiar o link</button></div>';
+    document.getElementById("overlay").hidden = false;
+    var inp = document.getElementById("pw-tel"); mascaraFone(inp); setTimeout(function () { inp.focus(); }, 50);
+    document.getElementById("modal-close").onclick = closeModal;
+    document.getElementById("pw-cancel").onclick = closeModal;
+    document.getElementById("pw-ok").onclick = async function () {
+      if (!foneValido(inp.value)) { toast("Digite o WhatsApp com DDD, ex.: (85) 99999-9999."); inp.focus(); return; }
+      var b = this; b.disabled = true;
+      try { await salvarWhatsCorretor(inp.value); closeModal(); depois(); }
+      catch (e) { toast("Erro ao salvar: " + e.message); b.disabled = false; }
+    };
+  }
   function linkPaginaImovel(id) { return new URL("/i/" + encodeURIComponent(id), window.location.href).toString(); }
   // contadores de visitas/cliques da página pública (RLS: só o dono lê)
   async function carregarEstatsImoveis() {
@@ -2997,7 +3038,8 @@
     qsa("[data-prop-fotos]").forEach(function (b) { b.addEventListener("click", function () { openFotosImovel(b.dataset.propFotos); }); });
     qsa("[data-prop-edit]").forEach(function (b) { b.addEventListener("click", function () { openAddPropertyModal(b.dataset.propEdit); }); });
     qsa("[data-prop-link]").forEach(function (b) {
-      b.addEventListener("click", function () {
+      b.addEventListener("click", function copiarLinkImovel() {
+        if (!foneValido(state.profile && state.profile.telefone)) { pedirWhatsCorretor(copiarLinkImovel); return; }
         var url = linkPaginaImovel(b.dataset.propLink);
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { toast("Link copiado! Cole na bio do Instagram."); }, function () { window.prompt("Copie o link:", url); });
         else window.prompt("Copie o link:", url);
@@ -4601,6 +4643,11 @@
       '<div class="marca-aviso cinza" id="marca-aviso-cor" hidden>Essa cor é bem escura: em slides de fundo escuro o destaque pode ficar difícil de ler.</div>' +
       '<div class="marca-previa" id="marca-previa"></div>' +
       '<div style="display:flex;justify-content:flex-end;margin-top:12px;"><button class="btn btn-primary btn-sm" id="marca-salvar">Salvar minha marca</button></div></div>' +
+      '<div class="marca-card" style="margin-top:12px;"><b>📞 Contato nas páginas dos seus imóveis</b>' +
+      '<p class="marca-sub" style="margin:4px 0 10px;">Quem abrir o link de um imóvel seu e tocar em <b>Falar com o corretor</b> ou <b>Ligar</b> vai direto para este número.</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input type="tel" id="marca-tel" inputmode="tel" autocomplete="tel" placeholder="(85) 99999-9999" style="flex:1 1 200px;min-width:0;" value="' + escapeHtml(p.telefone || "") + '">' +
+      '<button class="btn btn-primary btn-sm" id="marca-tel-salvar">Salvar WhatsApp</button></div>' +
+      (foneValido(p.telefone) ? "" : '<div class="marca-aviso" style="margin-top:10px;">⚠️ Sem WhatsApp, a página do imóvel fica sem o botão de contato.</div>') + '</div>' +
       '<div class="marca-card" style="margin-top:12px;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;">' +
       '<div style="flex:1 1 260px;min-width:0;"><b>🎨 Logo profissional feito por designer</b>' +
       '<p class="marca-sub" style="margin:4px 0 0;">3 propostas exclusivas para você ou sua imobiliária, 2 rodadas de ajuste e arquivos finais (PNG transparente, SVG e versão para Instagram). Entrega em até 5 dias úteis.</p></div>' +
@@ -4649,6 +4696,12 @@
     var lp = document.getElementById("marca-logo-pro");
     lp.target = "_blank"; lp.rel = "noopener noreferrer";
     lp.href = "https://wa.me/" + WHATS_LOGO_PRO + "?text=" + encodeURIComponent("Olá! Quero o logo profissional da Vitrine (R$ " + PRECO_LOGO_PRO + ").\n\nNome que vai no logo: " + (p.nome || "") + "\nCRECI: " + (p.creci || "") + "\nE-mail da conta: " + (p.email || "") + "\nCores que gosto: \nEstilo (moderno, clássico, luxo...): ");
+    var telIn = document.getElementById("marca-tel"); mascaraFone(telIn);
+    document.getElementById("marca-tel-salvar").onclick = async function () {
+      if (!foneValido(telIn.value)) { toast("Digite o WhatsApp com DDD, ex.: (85) 99999-9999."); telIn.focus(); return; }
+      try { await salvarWhatsCorretor(telIn.value); toast("WhatsApp salvo. Os botões das páginas dos seus imóveis já levam para ele."); renderMarca(); }
+      catch (e) { toast("Erro ao salvar: " + e.message); }
+    };
     var rm = document.getElementById("marca-logo-rm");
     if (rm) rm.onclick = async function () { if (await gravar({ logo_url: null }, "Logo removido.")) renderMarca(); };
     document.getElementById("marca-salvar").onclick = async function () {

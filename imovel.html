@@ -81,6 +81,12 @@
   .cta-in{max-width:760px; margin:0 auto; display:flex; gap:10px;}
   .cta{flex:1; display:flex; align-items:center; justify-content:center; gap:8px; background:var(--wa); color:#fff; font-weight:800; font-size:17px; padding:15px; border-radius:16px; text-decoration:none; border:0;}
   .cta svg{width:22px; height:22px;}
+  .cta-tel{flex:none; width:56px; padding:0; background:var(--dark);}
+  .contatos{display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;}
+  .contatos a{flex:1 1 140px; display:flex; align-items:center; justify-content:center; gap:8px; padding:12px; border-radius:14px; font-weight:700; text-decoration:none; border:1px solid var(--line); color:var(--ink); background:var(--card);}
+  .contatos a.wa{background:var(--wa); border-color:var(--wa); color:#fff;}
+  .contatos svg{width:20px; height:20px; flex:none;}
+  .contatos a{white-space:nowrap;}
   .btn-share{width:56px; flex:none; border-radius:16px; border:1px solid var(--line); background:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer;}
   .btn-share svg{width:22px; height:22px;}
 
@@ -128,6 +134,10 @@
 
     <section class="sec">
       <div class="corretor"><div class="avatar" id="avatar"></div><div><small>Corretor responsável</small><strong id="c-nome"></strong><small id="c-creci"></small></div></div>
+      <div class="contatos" id="contatos" hidden>
+        <a class="wa" id="ct-wa" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.7 3.2.6.5-.1 1.5-.6 1.7-1.2s.2-1.1.1-1.2-.2-.2-.4-.3z"/></svg>WhatsApp</a>
+        <a id="ct-tel" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg><span id="ct-tel-n">Ligar</span></a>
+      </div>
     </section>
 
     <section class="sec">
@@ -144,6 +154,7 @@
 
 <div class="cta-bar" id="cta-bar" hidden><div class="cta-in">
   <a class="cta" id="cta" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.7 3.2.6.5-.1 1.5-.6 1.7-1.2s.2-1.1.1-1.2-.2-.2-.4-.3z"/></svg>Falar com o corretor</a>
+  <a class="cta cta-tel" id="cta-tel" href="#" aria-label="Ligar para o corretor" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></a>
   <button class="btn-share" id="share-bar" aria-label="Compartilhar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M12 3v13"/><path d="m7 8 5-5 5 5"/></svg></button>
 </div></div>
 
@@ -151,6 +162,6 @@
   <div class="lb-top"><span id="lb-count"></span><button class="icon-btn" id="lb-x" aria-label="Fechar fotos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="slides" id="lb-slides"></div>
 </div>
-<script src="imovel.js?v=20261214-linkprevia"></script>
+<script src="imovel.js?v=20261214-contatos"></script>
 </body>
 </html>

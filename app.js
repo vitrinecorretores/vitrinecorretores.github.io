@@ -1370,8 +1370,11 @@
     }
     var saida = new MediaStream(cv.captureStream(30).getVideoTracks().concat(faixasAudio));
     var rec = new MediaRecorder(saida, faixasAudio.length ? { mimeType: tipo, videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 } : { mimeType: tipo, videoBitsPerSecond: 8000000 });
-    var partes = []; rec.ondataavailable = function (e) { if (e.data && e.data.size) partes.push(e.data); };
-    rec.start(250);
+    var partes = [], parando = false, chegouFim = false;
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) partes.push(e.data); if (parando) chegouFim = true; };
+    // iPhone: grava tudo de uma vez (o Safari entrega o arquivo inteiro ao parar); nos outros, em pedaços
+    var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (ios) rec.start(); else rec.start(250);
     if (fonteAudio) fonteAudio.start();
     var t0 = performance.now();
     await new Promise(function (fim) {
@@ -1385,15 +1388,21 @@
         requestAnimationFrame(quadro);
       })();
     });
-    // segura o último slide mais 1 s redesenhando (canvas parado não gera quadros e o gravador cortava o final)
-    var fimHold = performance.now() + 1000;
+    // segura o último slide com folga redesenhando (canvas parado não gera quadros e o gravador, principalmente
+    // no iPhone, perde o último trecho ao parar); a sobra é aparada no remux, deixando 1 s a mais do último slide
+    var alvoSeg = (performance.now() - t0) / 1000 + 1;
+    var fimHold = performance.now() + (ios ? 4000 : 2500);
     await new Promise(function (ok) { (function seg() { ctx.globalAlpha = 1; ctx.drawImage(imgs[imgs.length - 1], 0, 0, W, H); if (performance.now() >= fimHold) return ok(); setTimeout(seg, 33); })(); });
-    try { if (rec.state === "recording") rec.requestData(); } catch (e) { }
+    if (!ios) { try { if (rec.state === "recording") rec.requestData(); } catch (e) { } }
     await new Promise(function (r) { setTimeout(r, 300); });
-    await new Promise(function (r) { rec.onstop = r; rec.stop(); });
+    // espera o último pedaço de dados (no iPhone ele pode chegar depois do aviso de "parou")
+    await new Promise(function (ok) {
+      rec.onstop = function () { if (chegouFim) setTimeout(ok, 300); else { var tm = setTimeout(ok, 2500); rec.ondataavailable = function (e) { if (e.data && e.data.size) partes.push(e.data); clearTimeout(tm); setTimeout(ok, 300); }; } };
+      parando = true; rec.stop();
+    });
     try { if (fonteAudio) fonteAudio.stop(); if (ac) ac.close(); } catch (e) { }
     var bruto = new Blob(partes, { type: "video/mp4" });
-    try { return new Blob([remuxMp4(new Uint8Array(await bruto.arrayBuffer()))], { type: "video/mp4" }); } catch (e) { console.warn("remux:", e); return bruto; }
+    try { return new Blob([remuxMp4(new Uint8Array(await bruto.arrayBuffer()), alvoSeg)], { type: "video/mp4" }); } catch (e) { console.warn("remux:", e); return bruto; }
   }
 
   /* ============================================================
@@ -1414,7 +1423,7 @@
   /* MP4 fragmentado (o que o MediaRecorder do Chrome grava) → MP4 normal, com o índice (moov) no começo.
      O Instagram recusa MP4 fragmentado; aqui só reorganizamos as caixas, sem recomprimir (rápido, sem perda).
      Se o arquivo já for MP4 normal, devolve como está. */
-  function remuxMp4(u8) {
+  function remuxMp4(u8, maxSeg) {
     var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     function tipo(o) { return String.fromCharCode(u8[o + 4], u8[o + 5], u8[o + 6], u8[o + 7]); }
     function caixas(ini, fim) {
@@ -1433,7 +1442,8 @@
     var topo = caixas(0, u8.length);
     var moov = achar(topo, "moov");
     if (!moov) throw new Error("Vídeo sem índice (moov).");
-    if (!topo.some(function (b) { return b.t === "moof"; })) return u8;   // já é MP4 normal
+    var fragmentado = topo.some(function (b) { return b.t === "moof"; });
+    if (!fragmentado && !(maxSeg > 0)) return u8;   // já é MP4 normal e não precisa aparar
     var mv = filhos(moov);
     var trex = {};
     var mvex = achar(mv, "mvex");
@@ -1449,10 +1459,33 @@
         vol: dv.getUint16(tkhd.d + (v1 ? 48 : 36)),
         w: dv.getUint32(tkhd.d + (v1 ? 88 : 76)), h: dv.getUint32(tkhd.d + (v1 ? 92 : 80)),
         hdlr: achar(md, "hdlr"), mhd: achar(mi, "vmhd") || achar(mi, "smhd") || achar(mi, "nmhd"), dinf: achar(mi, "dinf"),
-        stsd: achar(filhos(achar(mi, "stbl")), "stsd"), am: []
+        stbl: achar(mi, "stbl"), stsd: achar(filhos(achar(mi, "stbl")), "stsd"), am: []
       };
     });
     if (!faixas.length) throw new Error("Vídeo sem faixas.");
+    // MP4 normal (o Safari do iPhone pode gravar assim): lê a tabela de amostras do próprio índice
+    if (!fragmentado) faixas.forEach(function (fx) {
+      var st = filhos(fx.stbl), b, i, j, k;
+      function ent(b2) { return dv.getUint32(b2.d + 4); }
+      var durs = [], ctss = [], tams = [], offs = [], sync = null;
+      if ((b = achar(st, "stts"))) for (i = 0; i < ent(b); i++) for (j = 0; j < dv.getUint32(b.d + 8 + i * 8); j++) durs.push(dv.getUint32(b.d + 12 + i * 8));
+      if ((b = achar(st, "ctts"))) for (i = 0; i < ent(b); i++) for (j = 0; j < dv.getUint32(b.d + 8 + i * 8); j++) ctss.push(u8[b.d] === 0 ? dv.getUint32(b.d + 12 + i * 8) : dv.getInt32(b.d + 12 + i * 8));
+      if ((b = achar(st, "stsz"))) { var fixo = dv.getUint32(b.d + 4), nz = dv.getUint32(b.d + 8); for (i = 0; i < nz; i++) tams.push(fixo || dv.getUint32(b.d + 12 + i * 4)); }
+      if ((b = achar(st, "stss"))) { sync = {}; for (i = 0; i < ent(b); i++) sync[dv.getUint32(b.d + 8 + i * 4)] = 1; }
+      var co = achar(st, "stco"), c64 = achar(st, "co64"), cOff = [];
+      if (co) for (i = 0; i < ent(co); i++) cOff.push(dv.getUint32(co.d + 8 + i * 4));
+      else if (c64) for (i = 0; i < ent(c64); i++) cOff.push(Number(dv.getBigUint64(c64.d + 8 + i * 8)));
+      var sc = achar(st, "stsc"), regras = [];
+      if (sc) for (i = 0; i < ent(sc); i++) regras.push([dv.getUint32(sc.d + 8 + i * 12), dv.getUint32(sc.d + 12 + i * 12)]);
+      var amostra = 0;
+      for (k = 0; k < cOff.length && amostra < tams.length; k++) {
+        var por = 1; regras.forEach(function (rg) { if (rg[0] <= k + 1) por = rg[1]; });
+        var o2 = cOff[k];
+        for (j = 0; j < por && amostra < tams.length; j++) { offs.push(o2); o2 += tams[amostra]; amostra++; }
+      }
+      for (i = 0; i < offs.length; i++) fx.am.push({ off: offs[i], size: tams[i], dur: durs[i] || 0, sync: !sync || !!sync[i + 1], cts: ctss[i] || 0 });
+    });
+    else
     topo.filter(function (b) { return b.t === "moof"; }).forEach(function (moof) {
       filhos(moof).filter(function (b) { return b.t === "traf"; }).forEach(function (traf) {
         var tf = filhos(traf), tfhd = achar(tf, "tfhd"), fl = dv.getUint32(tfhd.d) & 0xffffff, p = tfhd.d + 8;
@@ -1501,6 +1534,14 @@
       var ds = fx.am.map(function (a) { return a.dur; }).filter(function (d) { return d > 0; });
       var med = ds.length ? Math.round(ds.reduce(function (a, b) { return a + b; }, 0) / ds.length) : Math.round(fx.ts / 30);
       fx.am.forEach(function (a) { if (!a.dur) a.dur = med; });
+      // apara no tamanho pedido: o vídeo é gravado com folga no final (o gravador do iPhone perde o último trecho)
+      if (maxSeg > 0) {
+        var lim = Math.round(maxSeg * fx.ts), acc = 0, keep = 0;
+        while (keep < fx.am.length && acc < lim) { acc += fx.am[keep].dur; keep++; }
+        if (keep < fx.am.length) fx.am = fx.am.slice(0, keep);
+        var exc = acc - lim, ult = fx.am[fx.am.length - 1];
+        if (ult && exc > 0 && ult.dur - exc > 0) ult.dur -= exc;
+      }
       fx.total = fx.am.reduce(function (s, a) { return s + a.dur; }, 0);
       fx.mdur = Math.round(fx.total / fx.ts * MTS);
     });

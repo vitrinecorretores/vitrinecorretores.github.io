@@ -188,7 +188,21 @@
   function gravar(rec) {
     var partes = [];
     rec.ondataavailable = function (e) { if (e.data && e.data.size) partes.push(e.data); };
-    return { partes: partes, parar: function (type) { return new Promise(function (ok) { rec.onstop = function () { ok(new Blob(partes, { type: type })); }; if (rec.state !== "inactive") rec.stop(); else rec.onstop(); }); } };
+    // ao parar, espera o último pedaço de dados: no iPhone ele pode chegar depois do aviso de "parou",
+    // e montar o arquivo antes disso fazia o vídeo sair sem o final
+    return { partes: partes, parar: function (type) {
+      return new Promise(function (ok) {
+        var parando = false, chegou = false, feito = false, tm = null;
+        function fim() { if (feito) return; feito = true; clearTimeout(tm); ok(new Blob(partes, { type: type })); }
+        rec.ondataavailable = function (e) {
+          if (e.data && e.data.size) partes.push(e.data);
+          if (parando) { chegou = true; if (rec.state === "inactive") { clearTimeout(tm); tm = setTimeout(fim, 300); } }
+        };
+        rec.onstop = function () { clearTimeout(tm); tm = setTimeout(fim, chegou ? 300 : 2500); };
+        parando = true;
+        if (rec.state !== "inactive") rec.stop(); else rec.onstop();
+      });
+    } };
   }
   function carregarImg(u) {
     return new Promise(function (ok) {
@@ -240,7 +254,7 @@
   // Instagram só aceita MP4 normal: reorganiza o MP4 fragmentado do gravador (sem recomprimir)
   async function mp4Normal(blob) {
     if (!/mp4/i.test(blob.type || "") || !V.remuxMp4) return blob;
-    try { return new Blob([V.remuxMp4(new Uint8Array(await blob.arrayBuffer()))], { type: "video/mp4" }); }
+    try { return new Blob([V.remuxMp4(new Uint8Array(await blob.arrayBuffer()), blob.alvoSeg || 0)], { type: "video/mp4" }); }
     catch (e) { console.warn("remux:", e); return blob; }
   }
   function podeAgendar(blob) { return !!(V.agendarVideoNovo && /mp4/i.test((blob && blob.type) || "")); }
@@ -1025,7 +1039,9 @@
     var g = gravar(rec), parar = false;
     cancelar = function () { parar = true; };
     r.draw(0);
-    rec.start(250);
+    // iPhone: grava tudo de uma vez (o Safari entrega o arquivo inteiro ao parar); nos outros, em pedaços
+    if (IOS) rec.start(); else rec.start(250);
+    var tRec = performance.now();
     // relógio único: imagem e som partem do mesmo instante do AudioContext (sincronia exata com a narração)
     var relogio;
     if (ac && (bufM || bufN)) {
@@ -1067,20 +1083,23 @@
         requestAnimationFrame(loop);
       })(0);
     });
+    var alvoSeg = (performance.now() - tRec) / 1000 + 1.5;   // tamanho final: tudo + 1,5 s do cartão final parado
     if (!parar) {
-      // segura o cartão final por mais 1,5 s redesenhando a tela: canvas parado não gera quadros, e o gravador
-      // (principalmente no iPhone) descartava o último trecho ao parar — o vídeo saía sem o final
-      var fimHold = performance.now() + 2000;
+      // grava o cartão final com folga redesenhando a tela (canvas parado não gera quadros, e o gravador,
+      // principalmente no iPhone, perde o último trecho ao parar); a sobra é aparada depois, no alvoSeg
+      var fimHold = performance.now() + (IOS ? 4500 : 3000);
       await new Promise(function (ok) {
         (function seg() { r.draw(r.total); if (performance.now() >= fimHold) return ok(); setTimeout(seg, 33); })();
       });
-      try { if (rec.state === "recording") rec.requestData(); } catch (e) {}
+      if (!IOS) { try { if (rec.state === "recording") rec.requestData(); } catch (e) {} }
       await wait(400);
     }
     cancelar = null;
     var blob = await g.parar(tipoBase(rec.mimeType, mime));
     try { if (ac) ac.close(); } catch (e) {}
-    return parar ? null : blob;
+    if (parar) return null;
+    blob.alvoSeg = alvoSeg;
+    return blob;
   }
 
   /* ---------- sincronia: acha no áudio da narração onde começa cada frase do texto ---------- */

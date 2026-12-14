@@ -1504,6 +1504,14 @@
       fx.total = fx.am.reduce(function (s, a) { return s + a.dur; }, 0);
       fx.mdur = Math.round(fx.total / fx.ts * MTS);
     });
+    // faixas terminando juntas: se o áudio for mais longo, o último quadro do vídeo fica na tela até o fim
+    // (o Instagram corta o vídeo pela faixa mais curta e o final some)
+    var segAudio = Math.max.apply(null, faixas.filter(function (f) { return !f.w; }).map(function (f) { return f.total / f.ts; }).concat([0]));
+    faixas.forEach(function (fx) {
+      if (!fx.w || !fx.am.length) return;
+      var falta = segAudio - fx.total / fx.ts;
+      if (falta > 0.001) { var add = Math.round(falta * fx.ts); fx.am[fx.am.length - 1].dur += add; fx.total += add; fx.mdur = Math.round(fx.total / fx.ts * MTS); }
+    });
     var mdur = Math.max.apply(null, faixas.map(function (f) { return f.mdur; }));
     var proxId = Math.max.apply(null, faixas.map(function (f) { return f.id; })) + 1;
     function fazerMoov(mdatIni) {

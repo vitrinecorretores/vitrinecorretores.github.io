@@ -567,7 +567,8 @@
       corpo(solido ? E.accTxt : "#FFFFFF", solido ? "rgba(10,10,10,.7)" : E.acc);
       ctx.restore();
     }
-    var PY = 1160, PX = 64, PW = W - 128;
+    // área segura do Reels: o Instagram cobre a parte de baixo (legenda, nome, botões) — informações ficam acima de ~1500 px
+    var PY = 1000, PX = 64, PW = W - 128;
     /* frases animadas em 5 layouts (centro, faixa, caixa, esquerda, legenda) */
     function frase(it, idx, t) {
       var vis = c01((t - it.a) / 0.22) * c01((it.b - t) / 0.22), txt = String(it.x), r, lh;
@@ -590,7 +591,7 @@
         ctx.fillStyle = "rgba(0,0,0," + (0.42 * vis) + ")"; ctx.fillRect(0, 0, W, H);
         r = ajustar(ctx, txt.toUpperCase(), 860, 122, 62, 4, PE, FT); lh = r.tam * 1.34;
         // marca-texto: caixas embaixo, alinhadas à esquerda, alternando branco e cor de destaque
-        var y0 = 1420 - r.linhas.length * lh, out = c01((it.b - t) / 0.25), xc = 64;
+        var y0 = 1300 - r.linhas.length * lh, out = c01((it.b - t) / 0.25), xc = 64;
         ctx.save(); ctx.font = PE + " " + r.tam + "px " + FT; ctx.textBaseline = "top"; ctx.textAlign = "left";
         r.linhas.forEach(function (l, i) {
           var q = EZ.o5(c01((t - it.a - 0.08 - i * 0.13) / 0.34)); if (q <= 0 || out <= 0) return;
@@ -613,7 +614,7 @@
       }
       if (LAY === "legenda") {
         r = ajustar(ctx, txt, 900, 96, 58, 3, PE, FT); lh = r.tam * 1.2;
-        var yL = 1450 - r.linhas.length * lh, k = 0, outL = c01((it.b - t) / 0.22), nPal = txt.split(/\s+/).length;
+        var yL = 1320 - r.linhas.length * lh, k = 0, outL = c01((it.b - t) / 0.22), nPal = txt.split(/\s+/).length;
         var atual = Math.min(nPal - 1, Math.floor((t - it.a - 0.05) / 0.16));
         ctx.save(); ctx.font = PE + " " + r.tam + "px " + FT; ctx.textBaseline = "top"; ctx.textAlign = "left"; ctx.lineJoin = "round";
         var sp = ctx.measureText(" ").width;
@@ -786,7 +787,7 @@
         ctx.fillStyle = E.accTxt; ctx.textBaseline = "middle"; ctx.fillText(selo, 76, 135); ctx.restore();
         var linha = [+p.preco ? curto(p.preco) + (p.finalidade === "aluguel" ? "/mês" : "") : "", p.bairro ? String(p.bairro).trim() : ""].filter(Boolean).join("  •  ");
         if (linha && t > HOOK_FIM) {
-          var bq = EZ.o5(c01((t - HOOK_FIM) / 0.4)), bh = 120, by = H - 110 - bh;
+          var bq = EZ.o5(c01((t - HOOK_FIM) / 0.4)), bh = 120, by = 1330;
           ctx.save(); ctx.translate(0, (1 - bq) * (bh + 140));
           ctx.fillStyle = "rgba(10,10,12,.86)"; ctx.fillRect(0, by, W, bh); ctx.fillStyle = E.acc; ctx.fillRect(0, by, 14, bh);
           var rl = ajustar(ctx, linha, W - 120, 54, 34, 1, 900, FT);
@@ -1069,7 +1070,7 @@
     if (!parar) {
       // segura o cartão final por mais 1,5 s redesenhando a tela: canvas parado não gera quadros, e o gravador
       // (principalmente no iPhone) descartava o último trecho ao parar — o vídeo saía sem o final
-      var fimHold = performance.now() + 1500;
+      var fimHold = performance.now() + 2000;
       await new Promise(function (ok) {
         (function seg() { r.draw(r.total); if (performance.now() >= fimHold) return ok(); setTimeout(seg, 33); })();
       });

@@ -77,6 +77,9 @@
     ".rl-sec{background:#111113;border:1px solid #27272A;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}",
     ".rl-sec>h4{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}.rl-sec>h4 i{font-style:normal;width:22px;height:22px;border-radius:50%;background:#27272A;font-size:12px;display:inline-flex;align-items:center;justify-content:center}",
     ".rl-mais>summary{cursor:pointer;list-style:none;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}.rl-mais>summary::-webkit-details-marker{display:none}.rl-mais>summary span{font-weight:500;font-size:12.5px;color:#A1A1AA;margin-left:auto}.rl-mais>summary::after{content:'▾';color:#A1A1AA;transition:transform .15s}.rl-mais[open]>summary::after{transform:rotate(180deg)}.rl-mais{display:block}.rl-mais>:not(summary){margin-top:12px}",
+    ".rl-sessao{background:var(--surface,#111113);border:1px solid var(--line,#27272A);border-radius:16px;padding:14px 16px;margin:0 0 18px}.rl-ss-t{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-muted,#A1A1AA);margin:10px 0 8px}",
+    ".rl-ss-l{display:flex;flex-direction:column;gap:8px}.rl-ss-i{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line,#27272A);border-radius:12px;flex-wrap:wrap}",
+    ".rl-ss-ic{font-size:20px;flex:none}.rl-ss-tx{flex:1 1 180px;min-width:0;display:flex;flex-direction:column}.rl-ss-tx b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rl-ss-tx span{font-size:12.5px;color:var(--ink-muted,#A1A1AA)}.rl-ss-ac{display:flex;gap:6px;flex:none}",
     ".rl-dests{display:flex;flex-direction:column;gap:8px}.rl-dest{display:flex;gap:8px;align-items:center}.rl-dest input{flex:1;min-width:0}.rl-dx{flex:none;width:40px;height:40px;border-radius:10px;border:1px solid #27272A;background:#18181B;color:#A1A1AA;font-size:20px;cursor:pointer}",
     ".rl-sub>summary{cursor:pointer;font-size:13px;color:#A1A1AA}.rl-sub{display:block}.rl-sub>:not(summary){margin-top:10px}.rl-ou{text-align:center;font-size:12px;color:#71717A}",
     ".rl-resumo{background:#111113;border:1px solid #27272A;border-radius:12px;padding:10px 12px;font-size:13px;display:grid;gap:4px}.rl-resumo b{color:" + LIMA + ";font-weight:700}.rl-resumo span{color:#A1A1AA}",
@@ -167,6 +170,7 @@
     if (destravarTela) { try { destravarTela(); } catch (e) {} destravarTela = null; }
     if (root) { root.hidden = true; root.innerHTML = ""; root.className = ""; }
     urls.forEach(function (u) { URL.revokeObjectURL(u); }); urls = [];
+    if (typeof atualizarSessaoReels === "function") setTimeout(atualizarSessaoReels, 50);
   }
   function cab(titulo) { return '<div class="vd-head"><h3>' + titulo + '</h3><button class="vd-x" id="vd-x" aria-label="Fechar">✕</button></div>'; }
 
@@ -1083,9 +1087,20 @@
     finally { try { ac.close(); } catch (e) {} }
   }
 
-  async function abrirReels(id) {
+  // abrirReels(id): se houver rascunho salvo deste imóvel, pergunta se continua; abrirReels(id, rascunho) já abre com ele
+  async function abrirReels(id, rasc) {
     var p = (state.propriedades || []).find(function (x) { return x.id === id; });
     if (!p) return;
+    if (rasc === undefined) {
+      var salvo = await lerRascunho(id).catch(function () { return null; });
+      if (salvo) {
+        abrir(cab("🎬 Reels do imóvel") + '<p>Você tem um Reels deste imóvel em andamento, salvo ' + esc(quandoTxt(salvo.quando)) + '.</p>' +
+          '<button class="vd-btn pri" id="rl-cont" style="flex:none">Continuar o rascunho</button><button class="vd-btn" id="rl-novo" style="flex:none">Começar do zero</button>');
+        $("rl-cont").onclick = function () { abrirReels(id, salvo); };
+        $("rl-novo").onclick = function () { apagarRascunho(id).then(atualizarSessaoReels); abrirReels(id, null); };
+        return;
+      }
+    }
     if (!V.fotosDe(p).length) { V.toast("Adicione fotos ao imóvel (botão Fotos) para gerar o Reels."); return; }
     abrir(cab("🎬 Reels do imóvel") + '<p class="vd-hint">Preparando as fotos…</p><div class="vd-bar"><i style="width:60%"></i></div>');
     try {
@@ -1094,6 +1109,7 @@
       rs.key = "moderno"; rs.hook = hookPadrao(p, rs.key); rs.hookEditado = false; rs.musica = null; rs.musicaNome = "";
       rs.fonte = ""; rs.cor = ""; rs.layout = ""; rs.trilha = null; rs.musicaInsta = false;
       rs.destaques = []; rs.marcas = null; rs.narrTextoUsado = "";
+      if (rasc) { await aplicarRascunho(rasc); rs.sujo = true; if (!root || root.hidden) return; telaReels(); return; }
       telaReels();
       // com descrição cadastrada, a IA já sugere os textos mais relevantes (e a narração que acompanha cada um)
       if (String(p.descricao || "").trim().length > 20 || (p.diferenciais || []).length) sugerirTextos(true);
@@ -1333,6 +1349,10 @@
     };
     if ($("rl-nar-x")) $("rl-nar-x").onclick = function () { rs.narr = null; rs.narrUrl = null; rs.marcas = null; telaReels(); };
     if ($("rl-nar-g")) $("rl-nar-g").onclick = function () { sugerirTextos(false, true); };
+    agendarRascunho();
+    // só vira rascunho depois que a pessoa mexe em algo (abrir e fechar não cria rascunho)
+    var ctlEl = root.querySelector(".rl-ctl");
+    if (ctlEl) { ctlEl.addEventListener("input", function () { rs.sujo = true; agendarRascunho(); }); ctlEl.addEventListener("click", function (e) { if (e.target.closest("button")) { rs.sujo = true; agendarRascunho(); } }, true); }
     $("rl-exp").onclick = async function () {
       pararPrevia();
       abrir(cab("🎬 Exportando…") + '<p class="vd-hint">Gerando o vídeo no seu aparelho em tempo real. Mantenha esta tela aberta e o aparelho desbloqueado.</p>' +
@@ -1346,6 +1366,8 @@
         var igC = (V.state && V.state.igConta && V.state.igConta.status === "ativo") ? V.state.igConta : null;
         var igUser = igC && igC.username ? igC.username : "";
         var legPronta = rs.legendaIA || [rs.hook, "📲 Fotos e detalhes: link na bio"].filter(Boolean).join("\n\n");
+        // fica guardado em "Seus Reels" (Meus imóveis), mesmo se a tela fechar
+        salvarFeito({ pid: rs.p.id, titulo: rs.p.titulo || "Reels", hook: rs.hook || "", legenda: legPronta, manual: !!rs.musicaInsta, blob: blob }).then(atualizarSessaoReels).catch(function () {});
         abrir(cab("🎬 Reels pronto") + '<video class="vd-player" controls playsinline loop autoplay src="' + url(blob) + '"></video>' +
           // 📲 Postar no Instagram agora (igual ao carrossel): sempre disponível, com ou sem música do Instagram
           botaoPostarIg(blob, nome, igUser, rs.musicaInsta) +
@@ -2252,8 +2274,138 @@
   var anterior = V.aoMostrar;
   V.aoMostrar = function (nome) {
     if (anterior) anterior(nome);
-    if (nome === "imoveis") injetarCards();
+    if (nome === "imoveis") { injetarCards(); atualizarSessaoReels(); }
   };
+
+  /* ============================================================
+     SEUS REELS (Meus imóveis): rascunhos que dá para continuar e vídeos já feitos.
+     Ficam guardados neste aparelho (IndexedDB): fotos não, só as escolhas, a narração e a música do aparelho.
+  ============================================================ */
+  var IDB_NOME = "vitrine-reels", idbP = null;
+  function idb() {
+    if (idbP) return idbP;
+    idbP = new Promise(function (ok, no) {
+      if (!window.indexedDB) return no(new Error("sem IndexedDB"));
+      var rq = indexedDB.open(IDB_NOME, 1);
+      rq.onupgradeneeded = function () {
+        var db = rq.result;
+        if (!db.objectStoreNames.contains("rascunhos")) db.createObjectStore("rascunhos", { keyPath: "pid" });
+        if (!db.objectStoreNames.contains("feitos")) db.createObjectStore("feitos", { keyPath: "id", autoIncrement: true });
+      };
+      rq.onsuccess = function () { ok(rq.result); };
+      rq.onerror = function () { idbP = null; no(rq.error); };
+    });
+    return idbP;
+  }
+  function idbOp(loja, modo, fn) {
+    return idb().then(function (db) {
+      return new Promise(function (ok, no) {
+        var tx = db.transaction(loja, modo), st = tx.objectStore(loja), res;
+        var r = fn(st); if (r) r.onsuccess = function () { res = r.result; };
+        tx.oncomplete = function () { ok(res); }; tx.onerror = function () { no(tx.error); }; tx.onabort = function () { no(tx.error); };
+      });
+    });
+  }
+  function dono() { return (state.profile && state.profile.id) || ""; }
+  function lerRascunho(pid) { return idbOp("rascunhos", "readonly", function (st) { return st.get(pid); }).then(function (r) { return r && r.dono === dono() ? r : null; }); }
+  function apagarRascunho(pid) { return idbOp("rascunhos", "readwrite", function (st) { return st.delete(pid); }).catch(function () {}); }
+  function listar(loja) { return idbOp(loja, "readonly", function (st) { return st.getAll(); }).then(function (l) { return (l || []).filter(function (x) { return x.dono === dono(); }); }).catch(function () { return []; }); }
+  var timerRasc = null;
+  function agendarRascunho() { clearTimeout(timerRasc); timerRasc = setTimeout(salvarRascunho, 700); }
+  function salvarRascunho() {
+    if (!rs || !rs.p || !dono() || !rs.sujo) return;
+    var d = {
+      pid: rs.p.id, dono: dono(), titulo: rs.p.titulo || "Imóvel", quando: Date.now(),
+      key: rs.key, hook: rs.hook, hookEditado: !!rs.hookEditado, destaques: (rs.destaques || []).slice(), destaquesEditados: !!rs.destaquesEditados,
+      fonte: rs.fonte || "", cor: rs.cor || "", layout: rs.layout || "", trilha: rs.trilha || null, musicaInsta: !!rs.musicaInsta,
+      musica: rs.trilha ? null : (rs.musica || null), musicaNome: rs.musicaNome || "",
+      narr: rs.narr || null, narrDur: rs.narrDur || 0, narrTexto: rs.narrTexto || "", narrTextoUsado: rs.narrTextoUsado || "", narrTextoAuto: rs.narrTextoAuto || "",
+      ia: rs.ia || null, legendaIA: rs.legendaIA || "", abertos: rs.abertos || {}
+    };
+    idbOp("rascunhos", "readwrite", function (st) { return st.put(d); }).then(atualizarSessaoReels).catch(function () {});
+  }
+  async function aplicarRascunho(d) {
+    ["key", "hook", "hookEditado", "destaques", "destaquesEditados", "fonte", "cor", "layout", "musicaInsta", "musicaNome", "narrDur", "narrTexto", "narrTextoUsado", "narrTextoAuto", "legendaIA", "abertos"].forEach(function (k) { if (d[k] !== undefined) rs[k] = d[k]; });
+    if (!ESTILOS[rs.key]) rs.key = "moderno";
+    if (d.ia) rs.ia = d.ia;
+    rs.destaques = Array.isArray(rs.destaques) ? rs.destaques : [];
+    if (rs.fonte) { try { await carregarFonte(rs.fonte); } catch (e) {} }
+    if (d.trilha) { try { rs.musica = await carregarTrilha(d.trilha); rs.trilha = d.trilha; } catch (e) { rs.musica = null; rs.trilha = null; } }
+    else if (d.musica) rs.musica = d.musica;
+    if (d.narr) { rs.narr = d.narr; prepararMarcas(); }
+  }
+  function salvarFeito(f) {
+    f.dono = dono(); f.quando = Date.now();
+    return idbOp("feitos", "readwrite", function (st) { return st.add(f); }).then(function () {
+      // guarda só os 12 mais recentes (vídeos ocupam espaço no aparelho)
+      return listar("feitos").then(function (l) {
+        l.sort(function (a, b) { return b.quando - a.quando; });
+        var sobra = l.slice(12);
+        if (sobra.length) return idbOp("feitos", "readwrite", function (st) { sobra.forEach(function (x) { st.delete(x.id); }); return null; });
+      });
+    });
+  }
+  function quandoTxt(ms) {
+    var m = Math.round((Date.now() - ms) / 60000);
+    if (m < 1) return "agora há pouco"; if (m < 60) return "há " + m + " min";
+    var h = Math.round(m / 60); if (h < 24) return "há " + h + " h";
+    var dd = new Date(ms); return "em " + String(dd.getDate()).padStart(2, "0") + "/" + String(dd.getMonth() + 1).padStart(2, "0");
+  }
+  function abrirFeito(f) {
+    var nome = "reels-" + String(f.titulo || "imovel").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 30);
+    var igC = (V.state && V.state.igConta && V.state.igConta.status === "ativo") ? V.state.igConta : null, igUser = igC && igC.username ? igC.username : "";
+    abrir(cab("🎬 " + esc(f.titulo || "Reels")) + '<video class="vd-player" controls playsinline loop autoplay src="' + url(f.blob) + '"></video>' +
+      botaoPostarIg(f.blob, nome, igUser, f.manual) +
+      (podeAgendar(f.blob) ? '<button class="vd-btn" id="vd-ag" style="flex:none">📅 Agendar no Instagram</button>' : "") +
+      '<div class="vd-row"><button class="vd-btn" id="vd-dl">Baixar vídeo</button><button class="vd-btn" id="vd-rm">🗑 Excluir</button></div>');
+    $("vd-ig").onclick = function () { posteNoInstagram(f.blob, nome, f.legenda || "", igUser); };
+    $("vd-dl").onclick = function () { baixar(f.blob, nome); };
+    if ($("vd-ag")) $("vd-ag").onclick = function () { fechar(); V.agendarVideoNovo(f.blob, { titulo: f.hook || f.titulo, legenda: f.legenda || "", propriedade_id: f.pid || null, manual: !!f.manual }); };
+    $("vd-rm").onclick = function () {
+      if (!window.confirm("Excluir este vídeo do aparelho?")) return;
+      idbOp("feitos", "readwrite", function (st) { return st.delete(f.id); }).then(function () { fechar(); V.toast("Vídeo excluído."); });
+    };
+  }
+  async function atualizarSessaoReels() {
+    var tela = $("screen-imoveis"), grid = $("prop-grid");
+    if (!tela || !grid) return;
+    var box = $("rl-sessao");
+    if (!box) { box = document.createElement("div"); box.id = "rl-sessao"; box.className = "rl-sessao"; tela.insertBefore(box, grid); }
+    var props = state.propriedades || [], existe = {};
+    props.forEach(function (p) { existe[p.id] = p; });
+    var rasc = (await listar("rascunhos")).filter(function (r) { return existe[r.pid]; }).sort(function (a, b) { return b.quando - a.quando; });
+    var feitos = (await listar("feitos")).sort(function (a, b) { return b.quando - a.quando; });
+    var noServidor = (state.carrosseis || []).filter(function (c) { return c.formato === "reels"; }).slice(0, 12);
+    if (!rasc.length && !feitos.length && !noServidor.length) { box.hidden = true; box.innerHTML = ""; return; }
+    var STATUS = { rascunho: "Rascunho", agendado: "Agendado", publicado: "Publicado", aguardando_aprovacao: "Aguardando aprovação" };
+    box.hidden = false;
+    box.innerHTML = '<div class="section-head" style="margin-top:0"><h2 style="font-size:18px">🎬 Seus Reels</h2></div>' +
+      (rasc.length ? '<div class="rl-ss-t">Em andamento — continue de onde parou</div><div class="rl-ss-l">' + rasc.map(function (r) {
+        return '<div class="rl-ss-i"><div class="rl-ss-ic">✏️</div><div class="rl-ss-tx"><b>' + esc(existe[r.pid].titulo || r.titulo) + '</b><span>Salvo ' + esc(quandoTxt(r.quando)) + (r.narr ? " · com narração" : "") + '</span></div>' +
+          '<div class="rl-ss-ac"><button class="btn btn-primary btn-sm" data-rl-cont="' + esc(r.pid) + '">Continuar</button><button class="btn btn-ghost btn-sm" data-rl-desc="' + esc(r.pid) + '" title="Descartar rascunho">Descartar</button></div></div>';
+      }).join("") + '</div>' : "") +
+      (feitos.length || noServidor.length ? '<div class="rl-ss-t">Prontos</div><div class="rl-ss-l">' +
+        feitos.map(function (f) {
+          return '<div class="rl-ss-i"><div class="rl-ss-ic">🎞️</div><div class="rl-ss-tx"><b>' + esc(f.titulo || "Reels") + '</b><span>Gerado ' + esc(quandoTxt(f.quando)) + ' · neste aparelho</span></div>' +
+            '<div class="rl-ss-ac"><button class="btn btn-ghost btn-sm" data-rl-feito="' + f.id + '">Ver e postar</button></div></div>';
+        }).join("") +
+        noServidor.map(function (c) {
+          var t = (c.assunto_custom || (existe[c.propriedade_id] && existe[c.propriedade_id].titulo) || "Reels");
+          var q = c.status === "agendado" && c.data_agendada ? " · " + V.fmtDateTime(c.data_agendada) : c.status === "publicado" && c.data_publicada ? " · " + V.fmtDate(c.data_publicada) : "";
+          return '<div class="rl-ss-i"><div class="rl-ss-ic">' + (c.status === "publicado" ? "✅" : "📅") + '</div><div class="rl-ss-tx"><b>' + esc(t) + '</b><span>' + esc((STATUS[c.status] || c.status) + q) + '</span></div>' +
+            '<div class="rl-ss-ac"><button class="btn btn-ghost btn-sm" data-rl-serv="' + esc(c.id) + '">Abrir</button></div></div>';
+        }).join("") + '</div>' : "");
+    Array.prototype.forEach.call(box.querySelectorAll("[data-rl-cont]"), function (b) {
+      b.onclick = function () { var r = rasc.find(function (x) { return x.pid === b.dataset.rlCont; }); if (r) abrirReels(r.pid, r); };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll("[data-rl-desc]"), function (b) {
+      b.onclick = function () { if (window.confirm("Descartar este rascunho de Reels?")) apagarRascunho(b.dataset.rlDesc).then(atualizarSessaoReels); };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll("[data-rl-feito]"), function (b) {
+      b.onclick = function () { var f = feitos.find(function (x) { return String(x.id) === b.dataset.rlFeito; }); if (f) abrirFeito(f); };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll("[data-rl-serv]"), function (b) { b.onclick = function () { if (V.openReelsModal) V.openReelsModal(b.dataset.rlServ); }; });
+  }
   // "Gravar vídeo com roteiro" foi retirado da plataforma (a pedido do dono, 26/10/2026); fica só o Reels do imóvel.
   V.video = { reels: abrirReels, criarRenderer: criarRenderer, marcasDaNarracao: marcasDaNarracao, estilos: ESTILOS, fontes: FONTES_RL, cores: CORES_RL, layouts: LAYOUTS_RL, trilhas: TRILHAS, carregarFonte: carregarFonte, carregarTrilha: carregarTrilha };
 })();

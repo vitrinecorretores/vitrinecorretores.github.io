@@ -5478,6 +5478,6 @@
     var t = document.getElementById("tema-livre-txt");
     if (t) { t.value = tema || ""; t.dispatchEvent(new Event("input", { bubbles: true })); t.focus(); }
   }
-  window.Vitrine = Object.assign(window.Vitrine || {}, { abrirComTema: abrirComTema, state: state, DB: DB, toast: toast, escapeHtml: escapeHtml, fmtDate: fmtDate, fmtDateTime: fmtDateTime, contasAtivas: contasAtivas, callFunction: callFunction, fotosDe: fotosDe, fmtBRL: fmtBRL, fmtBRL2: fmtBRL2, bfAtiva: bfAtiva, bfPreco: bfPreco, bfVagas: function () { return bfVagasRestantes; }, bfPix: BLACK_FRIDAY.pix, closeModal: closeModal, remuxMp4: remuxMp4, agendarVideoNovo: agendarVideoNovo, showScreen: showScreen });
+  window.Vitrine = Object.assign(window.Vitrine || {}, { abrirComTema: abrirComTema, state: state, DB: DB, toast: toast, escapeHtml: escapeHtml, fmtDate: fmtDate, fmtDateTime: fmtDateTime, contasAtivas: contasAtivas, callFunction: callFunction, fotosDe: fotosDe, fmtBRL: fmtBRL, fmtBRL2: fmtBRL2, bfAtiva: bfAtiva, bfPreco: bfPreco, bfVagas: function () { return bfVagasRestantes; }, bfPix: BLACK_FRIDAY.pix, closeModal: closeModal, remuxMp4: remuxMp4, agendarVideoNovo: agendarVideoNovo, openReelsModal: function (id) { var c = state.carrosseis.find(function (x) { return x.id === id; }); if (c) openReelsModal(c); }, showScreen: showScreen });
   bootApp();
 })();

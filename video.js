@@ -77,6 +77,7 @@
     ".rl-sec{background:#111113;border:1px solid #27272A;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}",
     ".rl-sec>h4{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}.rl-sec>h4 i{font-style:normal;width:22px;height:22px;border-radius:50%;background:#27272A;font-size:12px;display:inline-flex;align-items:center;justify-content:center}",
     ".rl-mais>summary{cursor:pointer;list-style:none;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}.rl-mais>summary::-webkit-details-marker{display:none}.rl-mais>summary span{font-weight:500;font-size:12.5px;color:#A1A1AA;margin-left:auto}.rl-mais>summary::after{content:'▾';color:#A1A1AA;transition:transform .15s}.rl-mais[open]>summary::after{transform:rotate(180deg)}.rl-mais{display:block}.rl-mais>:not(summary){margin-top:12px}",
+    ".rl-dests{display:flex;flex-direction:column;gap:8px}.rl-dest{display:flex;gap:8px;align-items:center}.rl-dest input{flex:1;min-width:0}.rl-dx{flex:none;width:40px;height:40px;border-radius:10px;border:1px solid #27272A;background:#18181B;color:#A1A1AA;font-size:20px;cursor:pointer}",
     ".rl-sub>summary{cursor:pointer;font-size:13px;color:#A1A1AA}.rl-sub{display:block}.rl-sub>:not(summary){margin-top:10px}.rl-ou{text-align:center;font-size:12px;color:#71717A}",
     ".rl-resumo{background:#111113;border:1px solid #27272A;border-radius:12px;padding:10px 12px;font-size:13px;display:grid;gap:4px}.rl-resumo b{color:" + LIMA + ";font-weight:700}.rl-resumo span{color:#A1A1AA}",
     ".rl-uso{border:1px solid " + LIMA + ";background:rgba(212,255,63,.07);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}",
@@ -327,14 +328,21 @@
     return linhas;
   }
   // reduz a fonte até caber em maxLinhas; devolve {tam, linhas}
+  // se não couber no tamanho mínimo, ainda diminui até 60% dele; só em último caso corta, e com "…" (nunca some texto calado)
   function ajustar(ctx, t, maxW, tam, min, maxLinhas, peso, fonte) {
-    var linhas = [], usado = min;
-    for (; tam >= min; tam -= 4) {
+    var linhas = [], usado = min, piso = Math.max(24, Math.round(min * 0.6));
+    function cabe(ls) { return ls.length <= maxLinhas && ls.every(function (l) { return ctx.measureText(l).width <= maxW + 1; }); }
+    for (; tam >= piso; tam -= 4) {
       usado = tam; ctx.font = peso + " " + tam + "px " + fonte;
       linhas = quebrar(ctx, t, maxW);
-      if (linhas.length <= maxLinhas) break;
+      if (cabe(linhas)) return { tam: usado, linhas: linhas };
     }
-    return { tam: usado, linhas: linhas.slice(0, maxLinhas) };
+    ctx.font = peso + " " + usado + "px " + fonte;
+    var resto = linhas.slice(maxLinhas - 1).join(" "), fim = linhas.slice(0, maxLinhas - 1);
+    var ult = resto;
+    while (ult.length > 1 && ctx.measureText(ult + "…").width > maxW) { var i = ult.lastIndexOf(" "); ult = i > 0 ? ult.slice(0, i) : ult.slice(0, -1); }
+    fim.push(ult === resto ? ult : ult.replace(/[\s,.;:–-]+$/, "") + "…");
+    return { tam: usado, linhas: fim };
   }
   /* texto animado. o: x,y,tam,peso,fonte,cor,alin,t,t0,modo(fade|mask|words),stag,dur,fim,esp (espaçamento de letras) */
   function bloco(ctx, linhas, o) {
@@ -414,20 +422,72 @@
     var LAY = d.layout && LAYOUTS_RL[d.layout] && d.layout !== "padrao" ? d.layout : (key === "cinetico" ? "centro" : "");
     var outro = Math.ceil(3.2 / beat) * beat;
     function tot(k) { return k * shotDur + outro; }
+    var p = d.p, prof = d.prof || {};
+    var hook = parseHook(d.hook);
+    var narrFim = d.narr && d.narrDur > 0 ? d.narrDur : 0;
+    var MC = d.narr && d.marcas && d.marcas.ok ? d.marcas : null;   // tempos de cada frase da narração (analisados no áudio)
+    var HOOK_FIM = MC && MC.gancho ? Math.max(1.8, Math.min(4.5, MC.gancho)) : 2.4;
+
+    // itens de informação (lower-thirds / frases)
+    var specs = [];
+    function numBR(v) { v = +v; return String(Math.round(v * 100) / 100).replace(".", ","); }
+    if (p.quartos) specs.push([String(p.quartos), p.quartos > 1 ? "quartos" : "quarto"]);
+    if (p.area_m2) specs.push([numBR(p.area_m2), "m²"]);
+    if (p.vagas) specs.push([String(p.vagas), p.vagas > 1 ? "vagas" : "vaga"]);
+    if (p.banheiros && specs.length < 3) specs.push([String(p.banheiros), p.banheiros > 1 ? "banheiros" : "banheiro"]);
+    var difs = (Array.isArray(p.diferenciais) ? p.diferenciais : []).map(function (x) { return String(x).trim(); }).filter(Boolean).slice(0, 4);
+    var destaques = (Array.isArray(d.destaques) ? d.destaques : []).map(function (x) { return String(x || "").trim(); }).filter(Boolean).slice(0, 6);
+    var itens = [];
+    if (destaques.length) {
+      // textos escolhidos (sugeridos pela IA a partir da descrição, ou editados pelo corretor)
+      destaques.forEach(function (x) { itens.push({ t: LAY ? "frase" : "dif", x: x }); });
+    } else if (LAY) {
+      // Motion / layouts de frase: cada informação vira uma frase animada (só dados do cadastro)
+      var fr = specs.map(function (s) { return s[0] + " " + s[1]; }).concat(difs);
+      if (+p.preco) fr.push(curto(p.preco) + (p.finalidade === "aluguel" ? "/mês" : ""));
+      if (p.bairro) fr.push("Em " + String(p.bairro).trim());
+      fr.filter(Boolean).forEach(function (x) { itens.push({ t: "frase", x: x }); });
+    } else if (key === "direto") { if (+p.preco) itens.push({ t: "preco" }); if (specs.length) itens.push({ t: "specs" }); }
+    else if (key === "luxo") { if (specs.length) itens.push({ t: "specs" }); }
+    else { if (specs.length) itens.push({ t: "specs" }); if (+p.preco) itens.push({ t: "preco" }); }
+    if (!LAY && !destaques.length) difs.forEach(function (x) { itens.push({ t: "dif", x: x }); });
+    if (!destaques.length && key === "luxo" && +p.preco) itens.push({ t: "preco" });
+    // tempo mínimo na tela para dar tempo de ler (preço e números ficam mais)
+    function durLeitura(it) {
+      if (it.t === "preco" || it.t === "specs") return 3.4;
+      var n = String(it.x || "").length;
+      return Math.max(2.6, Math.min(4.4, 1.8 + n * 0.065));
+    }
+    var precisa = itens.reduce(function (s2, it) { return s2 + durLeitura(it); }, 0);
+
     var nShots = n;
-    // com narração em uso, o vídeo acompanha a voz: termina logo depois que a narração acaba (cortes continuam no ritmo da música)
-    var alvo = d.narr && d.narrDur > 0 ? Math.min(90, d.narrDur + 1.2) : 0;
-    if (alvo) {
+    if (narrFim) {
+      // com narração em uso, o vídeo acompanha a voz: termina logo depois que a narração acaba (cortes continuam no ritmo da música)
+      var alvo = Math.min(90, narrFim + 1.2);
       nShots = 1;
       while (tot(nShots) < Math.max(12, alvo) && tot(nShots + 1) <= 92) nShots++;
     } else {
-      while (tot(nShots) < 15 && nShots < Math.max(n * 4, 14) && tot(nShots + 1) <= 30) nShots++;
-      while (tot(nShots) > 30 && nShots > 3) nShots--;
+      // sem narração: o vídeo dura o suficiente para cada informação ficar o tempo de leitura (até 60 s)
+      var minInfo = HOOK_FIM + 0.3 + precisa + 0.2;
+      while ((tot(nShots) < 15 || nShots * shotDur < minInfo) && tot(nShots + 1) <= 60) nShots++;
+      while (tot(nShots) > 30 && nShots > 3 && (nShots - 1) * shotDur >= minInfo) nShots--;
     }
     var total = tot(nShots), tOutro = nShots * shotDur;
-    var p = d.p, prof = d.prof || {};
-    var hook = parseHook(d.hook);
-    var HOOK_FIM = 2.4;
+
+    var ini = HOOK_FIM + 0.15, fimInfo = tOutro - 0.15;
+    if (MC && MC.cenas && MC.cenas.length === itens.length) {
+      // cada texto entra quando a narração começa a falar dele e sai quando começa o próximo
+      itens.forEach(function (it, i) {
+        it.a = Math.max(ini - 0.1, MC.cenas[i] - 0.15);
+        it.b = i + 1 < itens.length ? Math.max(it.a + 1.6, MC.cenas[i + 1] - 0.1) : Math.min(fimInfo + 0.6, Math.max(it.a + durLeitura(it), (MC.fimFalas || it.a + 3) + 0.3));
+      });
+    } else {
+      var janela = Math.max(0, (narrFim ? Math.min(fimInfo, narrFim) : fimInfo) - ini);
+      // se não couber tudo com tempo de leitura, ficam os primeiros (os mais importantes)
+      while (itens.length > 1 && itens.reduce(function (s2, it) { return s2 + durLeitura(it); }, 0) > janela + 0.6) itens.pop();
+      var soma = itens.reduce(function (s2, it) { return s2 + durLeitura(it); }, 0), fator = soma > 0 ? Math.max(1, janela / soma) : 1, tc = ini;
+      itens.forEach(function (it) { var dur = durLeitura(it) * Math.min(fator, 1.6); it.a = tc; it.b = Math.min(tc + dur, fimInfo + 0.6); tc += dur; });
+    }
 
     // camadas pré-renderizadas (uma vez)
     function camada(fn) { var c = document.createElement("canvas"); c.width = W; c.height = H; fn(c.getContext("2d")); return c; }
@@ -445,29 +505,6 @@
       for (var q = 0; q < id.data.length; q += 4) { var v = 90 + Math.random() * 120; id.data[q] = id.data[q + 1] = id.data[q + 2] = v; id.data[q + 3] = 255; }
       gg.putImageData(id, 0, 0); graos.push(ctx.createPattern(gc, "repeat"));
     }
-
-    // itens de informação (lower-thirds)
-    var specs = [];
-    if (p.quartos) specs.push([String(p.quartos), p.quartos > 1 ? "quartos" : "quarto"]);
-    if (p.area_m2) specs.push([String(p.area_m2), "m²"]);
-    if (p.vagas) specs.push([String(p.vagas), p.vagas > 1 ? "vagas" : "vaga"]);
-    if (p.banheiros && specs.length < 3) specs.push([String(p.banheiros), p.banheiros > 1 ? "banheiros" : "banheiro"]);
-    var difs = (Array.isArray(p.diferenciais) ? p.diferenciais : []).map(function (x) { return String(x).trim(); }).filter(Boolean).slice(0, 4);
-    var itens = [];
-    if (LAY) {
-      // Motion / layouts de frase: cada informação vira uma frase animada (só dados do cadastro)
-      var fr = specs.map(function (s) { return s[0] + " " + s[1]; }).concat(difs);
-      if (+p.preco) fr.push(curto(p.preco) + (p.finalidade === "aluguel" ? "/mês" : ""));
-      if (p.bairro) fr.push("Em " + String(p.bairro).trim());
-      fr.filter(Boolean).forEach(function (x) { itens.push({ t: "frase", x: x }); });
-    } else if (key === "direto") { if (+p.preco) itens.push({ t: "preco" }); if (specs.length) itens.push({ t: "specs" }); }
-    else if (key === "luxo") { if (specs.length) itens.push({ t: "specs" }); }
-    else { if (specs.length) itens.push({ t: "specs" }); if (+p.preco) itens.push({ t: "preco" }); }
-    if (!LAY) difs.forEach(function (x) { itens.push({ t: "dif", x: x }); });
-    if (key === "luxo" && +p.preco) itens.push({ t: "preco" });
-    var ini = HOOK_FIM + 0.15, fimInfo = tOutro - 0.15, slot = itens.length ? Math.max(1.5, Math.min(2.6, (fimInfo - ini) / itens.length)) : 0;
-    itens = itens.filter(function (it, i) { return ini + (i + 1) * slot <= fimInfo + 0.6; });
-    itens.forEach(function (it, i) { it.a = ini + i * slot; it.b = Math.min(it.a + slot, fimInfo + 0.6); });
 
     var transTipos = [], TRs = [];
     for (var b = 0; b < nShots - 1; b++) {
@@ -606,7 +643,7 @@
         if (it.t === "preco") {
           painel(it, t, PX, PY, PW, 250, key === "direto", function (cor, sub) {
             bloco(ctx, [p.finalidade === "aluguel" ? "ALUGUEL" : "VALOR"], { x: PX + 56, y: PY + 28, tam: 32, peso: 700, fonte: FONTE, cor: sub, alin: "left", t: tl, t0: it.a + 0.1, modo: "fade", stag: 0, dur: 0.4, fim: it.b - 0.3, esp: 6, sombra: false });
-            var q = c01((t - it.a - 0.15) / 1.3), v = (+p.preco) * EZ.oExp(q); v = v >= 10000 ? Math.round(v / 1000) * 1000 : Math.round(v);
+            var q = c01((t - it.a - 0.15) / 0.8), v = (+p.preco) * EZ.oExp(q); v = v >= 10000 ? Math.round(v / 1000) * 1000 : Math.round(v);
             var txt = V.fmtBRL(q >= 1 ? +p.preco : v) + (p.finalidade === "aluguel" ? "/mês" : "");
             var r = ajustar(ctx, txt, PW - 112, 128, 70, 1, key === "luxo" ? 500 : 900, E.fonte);
             bloco(ctx, [txt], { x: PX + 56, y: PY + 82, tam: r.tam, peso: key === "luxo" ? 500 : 900, fonte: E.fonte, cor: cor, alin: "left", t: tl, t0: it.a + 0.15, modo: "fade", stag: 0, dur: 0.3, fim: it.b - 0.3, sombra: false });
@@ -616,19 +653,22 @@
             var cw = (PW - 80) / specs.length;
             specs.forEach(function (s, k) {
               var cx = PX + 40 + cw * (k + 0.5), t0 = it.a + 0.2 + k * 0.14;
-              bloco(ctx, [s[0]], { x: cx, y: PY + 24, tam: 92, peso: key === "luxo" ? 500 : 900, fonte: E.fonte, cor: cor, alin: "center", t: tl, t0: t0, modo: "fade", stag: 0, dur: 0.4, fim: it.b - 0.3, sombra: false });
+              var rnum = ajustar(ctx, s[0], cw - 18, 92, 48, 1, key === "luxo" ? 500 : 900, E.fonte);
+              bloco(ctx, [s[0]], { x: cx, y: PY + 24 + (92 - rnum.tam) * 0.6, tam: rnum.tam, peso: key === "luxo" ? 500 : 900, fonte: E.fonte, cor: cor, alin: "center", t: tl, t0: t0, modo: "fade", stag: 0, dur: 0.4, fim: it.b - 0.3, sombra: false });
               bloco(ctx, [s[1]], { x: cx, y: PY + 132, tam: 36, peso: 600, fonte: FONTE, cor: sub, alin: "center", t: tl, t0: t0 + 0.06, modo: "fade", stag: 0, dur: 0.4, fim: it.b - 0.3, sombra: false });
             });
           });
         } else {
-          painel(it, t, PX, PY + 40, PW, 150, false, function (cor) {
+          // até 2 linhas: o painel cresce em vez de cortar o texto
+          ctx.save(); var r = ajustar(ctx, it.x, PW - 220, 68, 44, 2, key === "luxo" ? 500 : 800, E.fonte); ctx.restore();
+          var hP = Math.max(150, r.linhas.length * r.tam * 1.12 + 64), yP = PY + 40 - (hP - 150) / 2, cyP = yP + hP / 2;
+          painel(it, t, PX, yP, PW, hP, false, function (cor) {
             var qa = EZ.oBack(c01((t - it.a - 0.2) / 0.4));
-            ctx.save(); ctx.translate(PX + 86, PY + 115); ctx.scale(qa, qa);
+            ctx.save(); ctx.translate(PX + 86, cyP); ctx.scale(qa, qa);
             ctx.beginPath(); ctx.arc(0, 0, 34, 0, 7); ctx.fillStyle = E.acc; ctx.fill();
             ctx.strokeStyle = E.accTxt; ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.lineJoin = "round";
             ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-4, 11); ctx.lineTo(15, -10); ctx.stroke(); ctx.restore();
-            var r = ajustar(ctx, it.x, PW - 220, 68, 40, 1, key === "luxo" ? 500 : 800, E.fonte);
-            bloco(ctx, r.linhas, { x: PX + 146, y: PY + 115 - r.tam * 0.56, tam: r.tam, peso: key === "luxo" ? 500 : 800, fonte: E.fonte, cor: cor, alin: "left", t: tl, t0: it.a + 0.22, modo: key === "luxo" ? "mask" : "fade", stag: 0, dur: 0.45, fim: it.b - 0.3, sombra: false });
+            bloco(ctx, r.linhas, { x: PX + 146, y: cyP - r.linhas.length * r.tam * 1.12 / 2 + r.tam * 0.02, tam: r.tam, peso: key === "luxo" ? 500 : 800, fonte: E.fonte, cor: cor, alin: "left", t: tl, t0: it.a + 0.22, modo: key === "luxo" ? "mask" : "fade", stag: 0, dur: 0.45, fim: it.b - 0.3, sombra: false });
           });
         }
       });
@@ -805,10 +845,16 @@
       if (!vivo || !canvas.isConnected) { if (audio) audio.pause(); if (nar) nar.pause(); return; }
       if (ts - ultimo >= 32) {
         ultimo = ts;
-        var t = ((performance.now() - t0) / 1000) % (r.total + 0.8);
+        // enquanto a narração toca, o relógio da prévia é o próprio áudio: texto e voz não se desencontram
+        if (nar && !nar.paused && !nar.ended && nar.currentTime > 0) t0 = performance.now() - nar.currentTime * 1000;
+        var t = (performance.now() - t0) / 1000;
+        if (t > r.total + 0.8) {   // recomeça tudo junto
+          t0 = performance.now(); t = 0;
+          if (audio) try { audio.currentTime = 0; } catch (e) {}
+          if (nar) try { nar.currentTime = 0; nar.play().catch(function () {}); } catch (e) {}
+        }
         r.draw(t);
         if (audio) audio.volume = (nar && !nar.ended ? 0.22 : 0.8) * c01(t / 1) * c01((r.total - t) / 1.5);
-        if (t < 0.05) { if (audio) try { audio.currentTime = 0; } catch (e) {} if (nar) try { nar.currentTime = 0; nar.play().catch(function () {}); } catch (e) {} }
       }
       requestAnimationFrame(loop);
     }
@@ -888,77 +934,141 @@
       soltar();
       if (!root || root.hidden) return;
       // não entra direto no vídeo: fica pendente até o corretor escolher "Usar" ou "Apagar"
-      rs.narrPend = blob; rs.narrPendUrl = null; rs.narrPendDur = dur;
+      rs.narrPend = blob; rs.narrPendUrl = null; rs.narrPendDur = dur; rs.narrPendTexto = rs.narrTexto || "";
       telaReels();
       var pend = root.querySelector(".rl-pend"); if (pend) try { pend.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
     };
   }
 
+  // decodifica um áudio (Blob/File) para tocar com tempo exato no AudioContext
+  async function decodar(ac, blob) {
+    var ab = await blob.arrayBuffer();
+    return await new Promise(function (ok, no) { var pr = ac.decodeAudioData(ab, ok, no); if (pr && pr.then) pr.then(ok, no); });
+  }
+
   async function exportarReels(onProg) {
     var cv = document.createElement("canvas"); cv.width = W; cv.height = H;
-    var ctx = cv.getContext("2d"), r = criarRenderer(ctx, rs, rs.key, 1);
     var mime = escolherMime(MIME_PRIORIDADE);
     if (!mime || !HTMLCanvasElement.prototype.captureStream) throw new Error("Seu navegador não consegue gerar vídeo. Use o Google Chrome atualizado.");
-    var AC = window.AudioContext || window.webkitAudioContext, ac = null, el = null, nel = null, gain = null, trilhas = [];
-    function carregaAudio(u) {
-      var a = new Audio(u); a.preload = "auto";
-      return new Promise(function (ok, no) { a.onloadedmetadata = function () { ok(a); }; a.onerror = function () { no(new Error("áudio ilegível")); }; setTimeout(function () { ok(a); }, 4000); });
-    }
+    var AC = window.AudioContext || window.webkitAudioContext, ac = null, bufM = null, bufN = null, gain = null, trilhas = [], dest = null;
     if ((rs.musica || rs.narr) && AC) {
       try {
         ac = new AC(); await ac.resume();
-        var dest = ac.createMediaStreamDestination();
-        if (rs.musica) {
-          el = await carregaAudio(rs.musicaUrl || (rs.musicaUrl = url(rs.musica))); el.loop = true;
-          gain = ac.createGain(); ac.createMediaElementSource(el).connect(gain); gain.connect(dest);   // só vai para o gravador, não para o alto-falante
-        }
+        dest = ac.createMediaStreamDestination();
+        if (rs.musica) bufM = await decodar(ac, rs.musica);
         if (rs.narr) {
-          nel = await carregaAudio(rs.narrUrl || (rs.narrUrl = url(rs.narr)));
-          var ng = ac.createGain(); ng.gain.value = 1.0; ac.createMediaElementSource(nel).connect(ng); ng.connect(dest);
+          bufN = await decodar(ac, rs.narr);
+          // a duração real do áudio manda no tamanho do vídeo (a gravação às vezes informa a duração errada)
+          if (bufN && bufN.duration > 0) rs.narrDur = bufN.duration;
+          if (!rs.marcas || !rs.marcas.ok) { try { rs.marcas = marcasDaNarracao(bufN, rs.narrTextoUsado || rs.narrTexto || ""); } catch (e) { /* segue sem marcas */ } }
         }
         trilhas = dest.stream.getAudioTracks();
-      } catch (e) { V.toast("Não consegui usar o áudio escolhido; gerando sem ele."); ac = null; el = null; nel = null; trilhas = []; }
+      } catch (e) { V.toast("Não consegui usar o áudio escolhido; gerando sem ele."); try { if (ac) ac.close(); } catch (e2) {} ac = null; bufM = null; bufN = null; trilhas = []; }
     }
+    var ctx = cv.getContext("2d"), r = criarRenderer(ctx, rs, rs.key, 1);
     var saida = new MediaStream(cv.captureStream(30).getVideoTracks().concat(trilhas));
     var rec = new MediaRecorder(saida, { mimeType: mime, videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 });
     var g = gravar(rec), parar = false;
     cancelar = function () { parar = true; };
     r.draw(0);
     rec.start(250);
-    if (el || nel) {
-      var now = ac.currentTime;
-      if (el) {
+    // relógio único: imagem e som partem do mesmo instante do AudioContext (sincronia exata com a narração)
+    var relogio;
+    if (ac && (bufM || bufN)) {
+      var t0a = ac.currentTime + 0.35, fontes = [];
+      if (bufM) {
+        var sm = ac.createBufferSource(); sm.buffer = bufM; sm.loop = true;
+        gain = ac.createGain(); sm.connect(gain); gain.connect(dest);
         // música: sobe com fade, baixa (ducking ~0.25) enquanto houver narração, volta e some no final
-        var alto = 0.9, baixo = 0.9 * 0.25, nd = nel ? Math.min(r.total, (isFinite(nel.duration) && nel.duration > 0 ? nel.duration : (rs.narrDur || r.total))) : 0;
+        var alto = 0.9, baixo = 0.9 * 0.25, nd = bufN ? Math.min(r.total, bufN.duration) : 0;
         var pts = [[0, 0]];
-        if (nel) {
+        if (bufN) {
           pts.push([0.8, baixo]);
           if (nd + 1.2 < r.total - 1.8) { pts.push([nd, baixo]); pts.push([nd + 1.2, alto]); }
           else pts.push([Math.max(1, r.total - 1.8), baixo]);
         } else pts.push([1.2, alto]);
         pts.push([r.total, 0]);
-        gain.gain.setValueAtTime(0, now);
-        pts.forEach(function (p) { gain.gain.linearRampToValueAtTime(p[1], now + p[0]); });
-        el.currentTime = 0; try { await el.play(); } catch (e) {}
+        gain.gain.setValueAtTime(0, t0a);
+        pts.forEach(function (p) { gain.gain.linearRampToValueAtTime(p[1], t0a + p[0]); });
+        sm.start(t0a); sm.stop(t0a + r.total + 0.3); fontes.push(sm);
       }
-      if (nel) { nel.currentTime = 0; try { await nel.play(); } catch (e) {} }
+      if (bufN) {
+        var sn = ac.createBufferSource(); sn.buffer = bufN; var ng = ac.createGain(); ng.gain.value = 1.0;
+        sn.connect(ng); ng.connect(dest); sn.start(t0a); fontes.push(sn);
+      }
+      relogio = function () { return ac.currentTime - t0a; };
+    } else {
+      var t0 = performance.now();
+      relogio = function () { return (performance.now() - t0) / 1000; };
     }
-    var t0 = performance.now(), ultimo = 0;
+    var ultimo = 0;
     await new Promise(function (fim) {
       (function loop(ts) {
-        var t = (performance.now() - t0) / 1000;
+        var t = relogio();
         if (parar || t >= r.total) return fim();
-        if (ts - ultimo >= 30) { ultimo = ts; r.draw(t); onProg(Math.min(99, Math.round(t / r.total * 100))); }
+        if (ts - ultimo >= 30) { ultimo = ts; r.draw(Math.max(0, t)); onProg(Math.min(99, Math.max(0, Math.round(t / r.total * 100)))); }
         requestAnimationFrame(loop);
       })(0);
     });
     if (!parar) { r.draw(r.total); await wait(250); }
     cancelar = null;
-    if (el) el.pause();
-    if (nel) nel.pause();
     var blob = await g.parar(tipoBase(rec.mimeType, mime));
     try { if (ac) ac.close(); } catch (e) {}
     return parar ? null : blob;
+  }
+
+  /* ---------- sincronia: acha no áudio da narração onde começa cada frase do texto ---------- */
+  // linhas do texto = [gancho, fala da cena 1, ..., fala da cena N, chamada final]; devolve os segundos em que cada uma começa
+  function marcasDaNarracao(buf, texto) {
+    var linhas = String(texto || "").split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
+    if (!buf || linhas.length < 2) return { ok: false };
+    var ch = buf.getChannelData(0), sr = buf.sampleRate, passo = Math.round(sr * 0.02), env = [];
+    for (var i = 0; i + passo <= ch.length; i += passo) { var e = 0; for (var j = i; j < i + passo; j += 4) e += ch[j] * ch[j]; env.push(Math.sqrt(e / (passo / 4))); }
+    var ord = env.slice().sort(function (a, b) { return a - b; }), ref = ord[Math.floor(ord.length * 0.95)] || 0;
+    var lim = Math.max(0.008, ref * 0.12), voz = env.map(function (v) { return v > lim; });
+    // trechos de fala separados por silêncios de pelo menos 0,2 s
+    var segs = [], ini = -1, sil = 0;
+    for (var k = 0; k < voz.length; k++) {
+      if (voz[k]) { if (ini < 0) ini = k; sil = 0; }
+      else if (ini >= 0) { sil++; if (sil >= 10) { segs.push([ini, k - sil + 1]); ini = -1; sil = 0; } }
+    }
+    if (ini >= 0) segs.push([ini, voz.length]);
+    segs = segs.filter(function (sg) { return sg[1] - sg[0] >= 4; }).map(function (sg) { return [sg[0] * 0.02, sg[1] * 0.02]; });
+    if (!segs.length) return { ok: false };
+    var inicios;
+    if (segs.length === linhas.length) inicios = segs.map(function (sg) { return sg[0]; });
+    else {
+      // distribui pelas letras de cada linha dentro do trecho falado e encaixa cada corte na pausa mais próxima
+      var v0 = segs[0][0], v1 = segs[segs.length - 1][1], tot = linhas.reduce(function (s2, l) { return s2 + l.length; }, 0), acc = 0;
+      var pausas = []; for (var q = 1; q < segs.length; q++) pausas.push(segs[q][0]);
+      inicios = linhas.map(function (l) {
+        var tt = v0 + (v1 - v0) * (acc / tot); acc += l.length;
+        var melhor = null; pausas.forEach(function (pz) { if (Math.abs(pz - tt) <= 0.7 && (melhor === null || Math.abs(pz - tt) < Math.abs(melhor - tt))) melhor = pz; });
+        return melhor === null ? tt : melhor;
+      });
+      inicios[0] = v0;
+      for (var m = 1; m < inicios.length; m++) if (inicios[m] <= inicios[m - 1] + 0.4) inicios[m] = inicios[m - 1] + 0.4;
+    }
+    var fimVoz = segs[segs.length - 1][1];
+    // com 3+ linhas: 1ª = gancho, última = chamada final; o meio são as cenas
+    if (linhas.length >= 3) return { ok: true, gancho: inicios[1], cenas: inicios.slice(1, -1), fimFalas: inicios[inicios.length - 1], fimVoz: fimVoz };
+    return { ok: true, gancho: inicios[1], cenas: inicios.slice(1), fimFalas: fimVoz, fimVoz: fimVoz };
+  }
+  // analisa a narração escolhida e guarda as marcas + a duração real; redesenha o editor quando terminar
+  async function prepararMarcas() {
+    rs.marcas = null;
+    var alvo = rs.narr;
+    if (!alvo) return;
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    var ac = new AC();
+    try {
+      var buf = await decodar(ac, alvo);
+      if (rs.narr !== alvo) return;
+      if (buf.duration > 0) rs.narrDur = buf.duration;
+      rs.marcas = marcasDaNarracao(buf, rs.narrTextoUsado || rs.narrTexto || "");
+      if (root && !root.hidden && $("rl-cv")) { var aberto = rs.abertos; telaReels(); rs.abertos = aberto; }
+    } catch (e) { /* sem marcas: textos se distribuem pela duração da fala */ }
+    finally { try { ac.close(); } catch (e) {} }
   }
 
   async function abrirReels(id) {
@@ -971,9 +1081,67 @@
       if (!root || root.hidden) return;
       rs.key = "moderno"; rs.hook = hookPadrao(p, rs.key); rs.hookEditado = false; rs.musica = null; rs.musicaNome = "";
       rs.fonte = ""; rs.cor = ""; rs.layout = ""; rs.trilha = null; rs.musicaInsta = false;
+      rs.destaques = []; rs.marcas = null; rs.narrTextoUsado = "";
       telaReels();
+      // com descrição cadastrada, a IA já sugere os textos mais relevantes (e a narração que acompanha cada um)
+      if (String(p.descricao || "").trim().length > 20 || (p.diferenciais || []).length) sugerirTextos(true);
     } catch (e) {
       abrir(cab("🎬 Reels do imóvel") + '<p>' + esc(e.message || "Erro ao preparar o vídeo.") + '</p>');
+    }
+  }
+
+  // sem IA: escolhe na própria descrição os trechos que mais vendem (vista, lazer, suítes, andar...) + preço e tamanho
+  var CHAVES_DESC = [[/vista|frente (para o|pro) mar|beira[- ]mar|p[ée] na areia/i, 6], [/piscina|gourmet|churrasq|lazer|academia|spa|sauna/i, 4], [/su[ií]te/i, 3],
+    [/andar|cobertura|nascente|ventilad|sol da manh/i, 3], [/reformad|mobiliad|planejad|porcelanato|alto padr|acabamento/i, 3], [/varanda|sacada|terra[çc]o/i, 3],
+    [/condom[ií]nio|portaria|seguran[çc]a|24 ?h/i, 2], [/financ|permuta|escritura|documenta|quitad/i, 2], [/perto|pr[óo]ximo|metros d|minutos d|ao lado/i, 3]];
+  function destaquesLocais(p) {
+    var out = [];
+    if (+p.preco) out.push(curto(p.preco) + (p.finalidade === "aluguel" ? "/mês" : ""));
+    var tam = [p.quartos ? p.quartos + (p.quartos > 1 ? " quartos" : " quarto") : "", p.suites ? p.suites + (p.suites > 1 ? " suítes" : " suíte") : "", p.area_m2 ? String(Math.round(p.area_m2 * 100) / 100).replace(".", ",") + " m²" : ""].filter(Boolean).join(" · ");
+    if (tam) out.push(tam.length > 32 ? tam.split(" · ").slice(0, 2).join(" · ") : tam);
+    var trechos = String(p.descricao || "").split(/[.;!\n]|,(?=\s)/).concat(Array.isArray(p.diferenciais) ? p.diferenciais : [])
+      .map(function (t) { return String(t).replace(/\s+/g, " ").trim().replace(/^(e|com|tem|possui|conta com)\s+/i, ""); })
+      .filter(function (t) { return t.length >= 6 && t.length <= 34; });
+    var pont = trechos.map(function (t) { var sc = 0; CHAVES_DESC.forEach(function (c) { if (c[0].test(t)) sc += c[1]; }); return [sc, t]; })
+      .filter(function (x) { return x[0] > 0; }).sort(function (a, b) { return b[0] - a[0]; });
+    var vistos = [];
+    function norm(t) { return String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+    pont.forEach(function (x) {
+      var k = norm(x[1]);
+      if (out.length >= 5 || vistos.some(function (v) { return v.indexOf(k) >= 0 || k.indexOf(v) >= 0; })) return;   // sem repetir a mesma informação
+      vistos.push(k); out.push(maiusc(x[1]));
+    });
+    if (p.bairro && out.length < 6) out.push("Em " + String(p.bairro).trim());
+    return out.slice(0, 6);
+  }
+  // pede à IA (gerar-roteiro) os textos mais relevantes do imóvel, lendo a descrição, e a narração de cada um.
+  // auto = chamada sozinha ao abrir (silenciosa); soNarracao = veio do botão da narração
+  async function sugerirTextos(auto, soNarracao) {
+    var p = rs && rs.p; if (!p || rs.sugerindo) return;
+    rs.sugerindo = true; if (root && !root.hidden && $("rl-cv")) telaReels();
+    try {
+      var r = await V.callFunction("gerar-roteiro", { duracao: (rs.totalAtual || 30) > 45 ? 60 : 30, propriedade: {
+        tipo: p.tipo, bairro: p.bairro, cidade: p.cidade, preco: p.preco, finalidade: p.finalidade, quartos: p.quartos, suites: p.suites,
+        vagas: p.vagas, banheiros: p.banheiros, area_m2: p.area_m2, diferenciais: p.diferenciais || [], descricao: p.descricao || "" } });
+      if (!rs || rs.p !== p) return;
+      var cenas = Array.isArray(r.cenas) ? r.cenas : [];
+      if (!(soNarracao && rs.destaques.length && rs.destaquesEditados)) {
+        if (cenas.length) rs.destaques = cenas.map(function (c) { return c.tela; });
+        else if (!rs.destaques.length) rs.destaques = destaquesLocais(p);
+      }
+      if (!rs.hookEditado && (r.gancho_tela || r.gancho)) rs.hook = r.gancho_tela || r.gancho;
+      // texto da narração na mesma ordem dos textos da tela: abertura, uma fala por informação, chamada final
+      var falas = cenas.length ? cenas.map(function (c) { return c.fala; }) : String(r.roteiro || "").split(/\n+/);
+      var narr = [r.gancho].concat(falas, [r.cta]).map(function (x) { return String(x || "").trim(); }).filter(Boolean).join("\n");
+      if (!rs.narr && (soNarracao || !rs.narrTexto || rs.narrTexto === rs.narrTextoAuto)) { rs.narrTexto = narr; rs.narrTextoAuto = narr; }
+      if (r.legenda) rs.legendaIA = r.legenda;
+      if (!auto) V.toast(soNarracao ? "Texto da narração pronto, combinando com os textos do vídeo." : "Textos sugeridos a partir da descrição. Edite se quiser.");
+    } catch (e) {
+      if (rs && rs.p === p && !rs.destaques.length) rs.destaques = destaquesLocais(p);   // sem IA: escolhe na descrição mesmo
+      if (!auto) V.toast(e.message || "Não consegui sugerir os textos.");
+    }
+    finally {
+      if (rs) { rs.sugerindo = false; rs.rolarVideo = !auto; if (root && !root.hidden && $("rl-cv")) telaReels(); }
     }
   }
 
@@ -1004,9 +1172,15 @@
         '<button class="rl-c' + (rs.musicaInsta ? " on" : "") + '" data-mus="insta">🎵 Escolher no Instagram</button></div>' +
       (rs.musicaInsta ? '<p class="vd-hint" style="margin:0">O vídeo sai sem música; você escolhe a música no Instagram na hora de postar.</p>' : '') +
       '<input type="file" id="rl-file" accept="audio/*" hidden></section>' +
-      // 3) frase de abertura
-      '<section class="rl-sec"><h4><i>3</i>Frase de abertura</h4>' +
-      '<input type="text" id="rl-hook" maxlength="90" value="' + esc(rs.hook) + '" aria-label="Frase de abertura (aparece nos primeiros 2 segundos)"></section>' +
+      // 3) textos que aparecem no vídeo
+      '<section class="rl-sec"><h4><i>3</i>Textos do vídeo</h4>' +
+      '<div class="rl-lb">Abertura</div><input type="text" id="rl-hook" maxlength="90" value="' + esc(rs.hook) + '" aria-label="Frase de abertura">' +
+      '<div class="rl-lb">Informações, na ordem em que aparecem</div>' +
+      (rs.destaques && rs.destaques.length
+        ? '<div class="rl-dests">' + rs.destaques.map(function (x, i) { return '<div class="rl-dest"><input type="text" maxlength="34" data-dest="' + i + '" value="' + esc(x) + '"><button class="rl-dx" data-dest-x="' + i + '" title="Tirar" aria-label="Tirar">×</button></div>'; }).join("") + '</div>' +
+          (rs.destaques.length < 6 ? '<button class="rl-c" id="rl-dest-add" style="align-self:flex-start">+ Adicionar texto</button>' : '')
+        : '<p class="vd-hint" style="margin:0">' + (rs.sugerindo ? "Lendo a descrição do imóvel…" : "Automático: preço, tamanho e diferenciais do cadastro.") + '</p>') +
+      '<button class="vd-btn" id="rl-sugerir" style="flex:none"' + (rs.sugerindo ? " disabled" : "") + '>' + (rs.sugerindo ? "Sugerindo…" : "✨ Sugerir pela descrição do imóvel") + '</button></section>' +
       // narração (opcional, recolhida)
       '<details class="rl-sec rl-mais" data-ab="narr"' + aberto("narr") + '><summary>🎙️ Narração <span>' + (rs.narr ? "✓ em uso" + (rs.narrDur ? " · " + mmss(rs.narrDur) : "") : "opcional") + '</span></summary>' +
       (rs.narrPend
@@ -1068,6 +1242,14 @@
         reiniciar();
       };
     });
+    Array.prototype.forEach.call(root.querySelectorAll("[data-dest]"), function (inp) {
+      inp.oninput = function () { rs.destaques[+inp.dataset.dest] = inp.value; rs.destaquesEditados = true; clearTimeout(deb); deb = setTimeout(function () { reiniciar(false); }, 350); };
+    });
+    Array.prototype.forEach.call(root.querySelectorAll("[data-dest-x]"), function (b) {
+      b.onclick = function () { rs.destaques.splice(+b.dataset.destX, 1); rs.rolarVideo = true; telaReels(); };
+    });
+    if ($("rl-dest-add")) $("rl-dest-add").onclick = function () { rs.destaques.push(""); telaReels(); var ult = root.querySelectorAll("[data-dest]"); if (ult.length) ult[ult.length - 1].focus(); };
+    $("rl-sugerir").onclick = function () { sugerirTextos(false); };
     $("rl-hook").oninput = function () {
       rs.hook = this.value; rs.hookEditado = true; clearTimeout(deb);
       deb = setTimeout(function () { reiniciar(false); }, 350);
@@ -1122,30 +1304,23 @@
         for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
         var blob = new Blob([arr], { type: r.mime || "audio/wav" });
         var dur = await new Promise(function (ok) { var a = new Audio(url(blob)); a.onloadedmetadata = function () { ok(isFinite(a.duration) ? a.duration : 0); }; a.onerror = function () { ok(0); }; });
-        rs.narrPend = blob; rs.narrPendUrl = null; rs.narrPendDur = dur;
+        rs.narrPend = blob; rs.narrPendUrl = null; rs.narrPendDur = dur; rs.narrPendTexto = texto;
         telaReels();
         var pend = root.querySelector(".rl-pend"); if (pend) try { pend.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
       } catch (e) { V.toast(e.message || "Não consegui gerar a narração."); b.disabled = false; b.textContent = "🤖 Narrar com IA"; }
     };
-    if ($("rl-pend-ok")) $("rl-pend-ok").onclick = function () { rs.narr = rs.narrPend; rs.narrUrl = rs.narrPendUrl; rs.narrDur = rs.narrPendDur; rs.narrPend = null; rs.narrPendUrl = null; rs.rolarVideo = true; telaReels(); V.toast("Narração adicionada ao vídeo."); };
+    if ($("rl-pend-ok")) $("rl-pend-ok").onclick = function () { rs.narr = rs.narrPend; rs.narrUrl = rs.narrPendUrl; rs.narrDur = rs.narrPendDur; rs.narrTextoUsado = rs.narrPendTexto || rs.narrTexto || ""; rs.narrPend = null; rs.narrPendUrl = null; rs.rolarVideo = true; telaReels(); V.toast("Narração adicionada ao vídeo."); prepararMarcas(); };
     if ($("rl-pend-x")) $("rl-pend-x").onclick = function () { rs.narrPend = null; rs.narrPendUrl = null; telaReels(); V.toast("Gravação apagada."); };
     if ($("rl-pend-re")) $("rl-pend-re").onclick = function () { rs.narrPend = null; rs.narrPendUrl = null; telaReels(); gravarNarracao(); };
     if ($("rl-nar-f")) $("rl-nar-f").onclick = function () { $("rl-nar-file").click(); };
     $("rl-nar-file").onchange = function () {
       var f = this.files && this.files[0]; if (!f) return;
-      rs.narr = f; rs.narrUrl = null; rs.narrDur = 0;
+      rs.narr = f; rs.narrUrl = null; rs.narrDur = 0; rs.narrTextoUsado = rs.narrTexto || ""; prepararMarcas();
       var a = new Audio(url(f)); a.onloadedmetadata = function () { rs.narrDur = isFinite(a.duration) ? a.duration : 0; if (rs.narr === f && root && !root.hidden) telaReels(); };
       telaReels();
     };
-    if ($("rl-nar-x")) $("rl-nar-x").onclick = function () { rs.narr = null; rs.narrUrl = null; telaReels(); };
-    if ($("rl-nar-g")) $("rl-nar-g").onclick = async function () {
-      var b = this; b.disabled = true; b.textContent = "Escrevendo…";
-      try {
-        var p = rs.p, r = await V.callFunction("gerar-roteiro", { duracao: (rs.totalAtual || 30) > 45 ? 60 : 30, propriedade: { tipo: p.tipo, bairro: p.bairro, cidade: p.cidade, preco: p.preco, finalidade: p.finalidade, quartos: p.quartos, area_m2: p.area_m2, diferenciais: p.diferenciais || [] } });
-        rs.narrTexto = [r.gancho, r.roteiro, r.cta].filter(Boolean).join("\n"); $("rl-nar-t").value = rs.narrTexto;
-      } catch (e) { V.toast(e.message || "Não consegui gerar o texto."); }
-      b.disabled = false; b.textContent = "✍️ Gerar texto com IA";
-    };
+    if ($("rl-nar-x")) $("rl-nar-x").onclick = function () { rs.narr = null; rs.narrUrl = null; rs.marcas = null; telaReels(); };
+    if ($("rl-nar-g")) $("rl-nar-g").onclick = function () { sugerirTextos(false, true); };
     $("rl-exp").onclick = async function () {
       pararPrevia();
       abrir(cab("🎬 Exportando…") + '<p class="vd-hint">Gerando o vídeo no seu aparelho em tempo real. Mantenha esta tela aberta e o aparelho desbloqueado.</p>' +
@@ -1158,7 +1333,7 @@
         var nome = "reels-" + String(rs.p.titulo || "imovel").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 30);
         var igC = (V.state && V.state.igConta && V.state.igConta.status === "ativo") ? V.state.igConta : null;
         var igUser = igC && igC.username ? igC.username : "";
-        var legPronta = [rs.hook, "📲 Fotos e detalhes: link na bio"].filter(Boolean).join("\n\n");
+        var legPronta = rs.legendaIA || [rs.hook, "📲 Fotos e detalhes: link na bio"].filter(Boolean).join("\n\n");
         abrir(cab("🎬 Reels pronto") + '<video class="vd-player" controls playsinline loop autoplay src="' + url(blob) + '"></video>' +
           // 📲 Postar no Instagram agora (igual ao carrossel): sempre disponível, com ou sem música do Instagram
           botaoPostarIg(blob, nome, igUser, rs.musicaInsta) +
@@ -1171,7 +1346,7 @@
         if ($("vd-ig")) $("vd-ig").onclick = function () { posteNoInstagram(blob, nome, legPronta, igUser); };
         if ($("vd-ag")) $("vd-ag").onclick = function () {
           var p = rs.p || {};
-          var leg = [rs.hook, "📲 Fotos e detalhes: link na bio"].filter(Boolean).join("\n\n");
+          var leg = legPronta;
           var ttl = rs.hook || p.titulo || "Reels do imóvel";
           var manual = !!rs.musicaInsta;
           fechar(); V.agendarVideoNovo(blob, { titulo: ttl, legenda: leg, propriedade_id: p.id || null, manual: manual });
@@ -2068,5 +2243,5 @@
     if (nome === "imoveis") injetarCards();
   };
   // "Gravar vídeo com roteiro" foi retirado da plataforma (a pedido do dono, 26/10/2026); fica só o Reels do imóvel.
-  V.video = { reels: abrirReels, criarRenderer: criarRenderer, estilos: ESTILOS, fontes: FONTES_RL, cores: CORES_RL, layouts: LAYOUTS_RL, trilhas: TRILHAS, carregarFonte: carregarFonte, carregarTrilha: carregarTrilha };
+  V.video = { reels: abrirReels, criarRenderer: criarRenderer, marcasDaNarracao: marcasDaNarracao, estilos: ESTILOS, fontes: FONTES_RL, cores: CORES_RL, layouts: LAYOUTS_RL, trilhas: TRILHAS, carregarFonte: carregarFonte, carregarTrilha: carregarTrilha };
 })();

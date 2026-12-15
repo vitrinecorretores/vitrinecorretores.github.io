@@ -23,6 +23,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { numerosInventados, tirarFrases } from "./trava-numeros.ts";
 import { chamarClaude } from "./ia.ts";
+import { lerJson } from "./ler-json.ts";   // 15/12/2026: conserta resposta mal fechada em vez de gerar tudo de novo
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -267,16 +268,19 @@ Deno.serve(async (req: Request) => {
       // modelos novos podem devolver outros blocos antes do texto (ex.: raciocínio): junta só os blocos de texto
       const txt = (Array.isArray(rj.content) ? rj.content : []).filter((b: any) => b?.type === "text").map((b: any) => b.text ?? "").join("");
       try {
-        const m = txt.match(/\{[\s\S]*\}/);
-        return { parsed: JSON.parse(m ? m[0] : txt) };
+        const parsed = lerJson(txt);
+        // resposta cortada pode ser consertada, mas viria sem o fim: nesse caso vale gerar de novo
+        if (!Array.isArray(parsed?.slides) || !parsed.slides.length || rj.stop_reason === "max_tokens") throw new SyntaxError("carrossel incompleto");
+        return { parsed };
       } catch (e) {
         console.error("gerar-conteudo: JSON inválido (stop_reason=" + rj.stop_reason + ", " + txt.length + " chars, blocos=" + (Array.isArray(rj.content) ? rj.content.map((b: any) => b?.type).join(",") : "?") + "):", (e as Error).message);
         return { erroFormato: true };
       }
     }
 
-    let tentativa: any = await gerar(4000);
-    if (tentativa.erroFormato || (tentativa.erroIA && tentativa.repetir)) tentativa = await gerar(4000);
+    // 8000: o raciocínio do Sonnet 5.5 conta no limite (com 4000 o carrossel podia vir cortado)
+    let tentativa: any = await gerar(8000);
+    if (tentativa.erroFormato || (tentativa.erroIA && tentativa.repetir)) tentativa = await gerar(8000);
     if (tentativa.erroIA) {
       return json({ error: tentativa.erroIA.msg, codigo: tentativa.erroIA.codigo }, tentativa.erroIA.status);
     }
@@ -290,7 +294,7 @@ Deno.serve(async (req: Request) => {
     if (achados.length) {
       console.warn("gerar-conteudo: números inventados, pedindo correção:", achados.map((a) => a.trecho).join(" | "));
       const lista = [...new Set(achados.map((a) => a.trecho))].join(", ");
-      const corrigido: any = await gerar(4000, `\n\nATENÇÃO: numa versão anterior você inventou estes números/estatísticas que NÃO estão nos dados acima: ${lista}. Escreva o carrossel de novo SEM nenhum número que não esteja nos dados acima (nem como exemplo). Mesmo formato JSON.`);
+      const corrigido: any = await gerar(8000, `\n\nATENÇÃO: numa versão anterior você inventou estes números/estatísticas que NÃO estão nos dados acima: ${lista}. Escreva o carrossel de novo SEM nenhum número que não esteja nos dados acima (nem como exemplo). Mesmo formato JSON.`);
       if (corrigido.parsed) parsed = corrigido.parsed;
     }
     parsed = limparNumeros(parsed, userPrompt);

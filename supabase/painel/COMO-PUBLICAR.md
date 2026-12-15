@@ -1,3 +1,5 @@
+> **15/12/2026:** para `agente-ia`, `banco-sugestoes`, `buscar-imagens`, `demo-carrossel`, `gerar-conteudo`, `gerar-roteiro`, `importar-imovel`, `sugerir-conteudo` e `vita`, o código certo é o de `supabase/functions/` (com `ia.ts`, a ponte do Amazon Bedrock). As cópias antigas nesta pasta não devem ser publicadas.
+
 # Publicar as funções pelo painel do Supabase (sem terminal)
 
 ## A. Sete funções novas

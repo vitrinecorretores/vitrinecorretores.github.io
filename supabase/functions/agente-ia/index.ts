@@ -14,9 +14,12 @@ const MODELOS = ["claude-sonnet-5-5", "claude-haiku-4-5"];
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 const REGRA = "\n\nREGRA DE NÚMEROS (obrigatória): só escreva número (valor, percentual, quantidade, prazo, métrica) que esteja no pedido abaixo. Nunca invente estatística, dado de mercado ou métrica, nem como exemplo.";
 
+// 15/12/2026: o Sonnet 5.5 pensa antes de responder e isso conta no max_tokens; sem folga o texto vinha cortado
+const FOLGA_RACIOCINIO = 4000;
+
 async function chamar(modelo: string, system: string, user: string, maxTokens: number) {
   const r = await chamarClaude(
-    { model: modelo, max_tokens: maxTokens, system: [{ type: "text", text: system + REGRA, cache_control: { type: "ephemeral" } }], messages: [{ role: "user", content: user }] },
+    { model: modelo, max_tokens: maxTokens + (modelo === "claude-sonnet-5-5" ? FOLGA_RACIOCINIO : 0), system: [{ type: "text", text: system + REGRA, cache_control: { type: "ephemeral" } }], messages: [{ role: "user", content: user }] },
     { signal: AbortSignal.timeout(120000) },
   );
   const j = await r.json().catch(() => ({}));

@@ -6,7 +6,9 @@
 // categoria que combina com o texto do slide — sem IA extra e sem chamar API de fotos (custo zero).
 // 04/11/2026: aceita "publico" (primeira-compra | investidor) para direcionar o texto — mesma chamada, sem custo extra.
 // A categoria vem da própria resposta da IA que escreve o texto (campo "foto"); a regra por palavras fica de reserva.
+// 15/12/2026: Claude pelo Amazon Bedrock, com reserva na API da Anthropic (ia.ts).
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { chamarClaude } from "./ia.ts";
 
 const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || "*";
 const CORS = { "Access-Control-Allow-Origin": ALLOWED_ORIGIN, "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
@@ -72,7 +74,7 @@ async function fotosDosSlides(db: SupabaseClient, assunto: string, slides: { tag
   });
   const porCat: Record<string, Foto[]> = {};
   await Promise.all([...new Set(cats)].map(async (c) => {
-    const salto = Math.floor(Math.random() * 60);
+    const salto = c === "fortaleza" ? 0 : Math.floor(Math.random() * 60);   // acervo local é pequeno: começa do início
     const { data } = await db.from("banco_fotos").select("url, credito").eq("categoria", c).eq("ativo", true).range(salto, salto + 11);
     const lista = (data ?? []) as Foto[];
     porCat[c] = lista.length ? lista.sort(() => Math.random() - 0.5) : [];
@@ -104,11 +106,10 @@ Deno.serve(async (req) => {
     if ((doIp ?? 0) >= POR_IP) return json({ error: "Você já testou 3 vezes hoje. Crie sua conta grátis pra continuar: são 7 dias com tudo liberado." }, 429);
     if ((hoje ?? 0) >= POR_DIA) return json({ error: "Muita gente testando agora. Crie sua conta grátis e gere direto no app." }, 429);
 
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST", signal: AbortSignal.timeout(40000),
-      headers: { "content-type": "application/json", "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: "claude-haiku-4-5", max_tokens: 1800, system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }], messages: [{ role: "user", content: `Assunto: "${assunto}"` + (publico ? `\nPúblico do post: ${publico}. Fale direto com esse público desde a capa.` : "") }] }),
-    });
+    const r = await chamarClaude(
+      { model: "claude-haiku-4-5", max_tokens: 1800, system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }], messages: [{ role: "user", content: `Assunto: "${assunto}"` + (publico ? `\nPúblico do post: ${publico}. Fale direto com esse público desde a capa.` : "") }] },
+      { signal: AbortSignal.timeout(40000) },
+    );
     // deno-lint-ignore no-explicit-any
     const j: any = await r.json().catch(() => ({}));
     if (!r.ok) { console.error("demo-carrossel:", r.status, JSON.stringify(j).slice(0, 300)); return json({ error: "Não consegui criar agora. Tente de novo em instantes." }, 503); }

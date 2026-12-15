@@ -7,7 +7,10 @@
 //   - senão, se o último lote tem mais de 20h: envia um lote novo.
 // Não recebe nada do chamador e nunca envia mais de 1 lote a cada 20h, então chamá-la à toa não gasta crédito.
 // Configuração no painel: "Verify JWT" DESLIGADO (o pg_net chama sem login).
+// 15/12/2026: max_tokens 1800 → 8000. O Sonnet 5.5 pensa antes de responder e o raciocínio conta nesse limite: desde 01/12
+// o texto vinha cortado ou vazio e quase todo o lote se perdia. Se ainda cortar, ler-json.ts aproveita os assuntos completos.
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { lerJson } from "./ler-json.ts";
 
 const API = "https://api.anthropic.com/v1/messages/batches";
 const KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
@@ -61,7 +64,7 @@ async function enviarLote(db: SupabaseClient) {
     custom_id: "assuntos-" + i,
     params: {
       model: MODELO,
-      max_tokens: 1800,
+      max_tokens: 8000,
       // cache: o texto fixo de instruções é o mesmo nos 5 pedidos
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: `Hoje é ${hoje}. ${foco}\n\nGanchos que já existem (não repita):\n${existentes}\n\nGere 6 assuntos novos.` }],
@@ -93,24 +96,27 @@ async function processarLote(db: SupabaseClient, row: { id: number; batch_id: st
   const novos: Record<string, unknown>[] = [];
   let falhas = 0;
   for (const l of linhas) {
+    let texto = "";
     try {
       const item = JSON.parse(l);
       if (item.result?.type !== "succeeded") { falhas++; continue; }
-      const texto = (Array.isArray(item.result.message?.content)?item.result.message.content:[]).filter((b:any)=>b?.type==="text").map((b:any)=>b.text??"").join("");
-      const m = texto.match(/\{[\s\S]*\}/);
-      const parsed = JSON.parse(m ? m[0] : texto);
-      for (const t of parsed.topicos ?? []) {
+      texto = (Array.isArray(item.result.message?.content)?item.result.message.content:[]).filter((b:any)=>b?.type==="text").map((b:any)=>b.text??"").join("");
+      const parsed = lerJson(texto);
+      const topicos = Array.isArray(parsed.topicos) ? parsed.topicos : [];
+      if (item.result.message?.stop_reason === "max_tokens") topicos.pop();   // o último ficou pela metade
+      for (const t of topicos) {
         const gancho = String(t.gancho ?? "").replace(/\*/g, "").trim().slice(0, 140);
         if (!gancho || vistos.has(gancho.toLowerCase())) continue;
+        if (!Array.isArray(t.ideias) || t.ideias.length < 2) continue;   // assunto incompleto
         // trava extra contra número inventado que tenha escapado do prompt
-        const ideias = (Array.isArray(t.ideias) ? t.ideias : []).slice(0, 3)
+        const ideias = t.ideias.slice(0, 3)
           .map((x: { titulo?: unknown; corpo?: unknown }) => ({ titulo: String(x.titulo ?? "").slice(0, 80), corpo: String(x.corpo ?? "").slice(0, 200) }));
         const tudo = gancho + " " + ideias.map((x: { titulo: string; corpo: string }) => x.titulo + " " + x.corpo).join(" ");
         if (/R\$|\d+ ?%|\d+ em cada \d+|nova regra|nova lei|mudou a regra/i.test(tudo)) continue;
         vistos.add(gancho.toLowerCase());
         novos.push({ categoria: CATEGORIAS.includes(t.categoria) ? t.categoria : "Dicas", titulo: gancho, gancho, ideias, ativo: true });
       }
-    } catch (e) { falhas++; console.error("banco-sugestoes: linha inválida:", (e as Error).message); }
+    } catch (e) { falhas++; console.error("banco-sugestoes: linha inválida:", (e as Error).message, "|", texto.slice(0, 1500)); }
   }
   if (novos.length) {
     const { error } = await db.from("topicos").insert(novos);

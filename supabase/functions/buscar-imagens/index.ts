@@ -12,6 +12,9 @@
 //   • memória de fotos já usadas menor (não empurra para resultados piores);
 //   • busca digitada em português é traduzida para inglês (os bancos acertam muito mais).
 // 15/12/2026: Claude pelo Amazon Bedrock, com reserva na API da Anthropic (ia.ts).
+// 15/12/2026 — fotos de Fortaleza: acervo revisado à mão (categorias "fortaleza" = cidade e "fortaleza_praia" = praias do Ceará)
+//   vem antes da busca ao vivo, que só aceita foto que cite Fortaleza/Ceará; corretor da região ganha foto local na capa
+//   e em mais 1 slide de cidade/prédios/praia.
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { chamarClaude } from "./ia.ts";
 
@@ -61,6 +64,9 @@ type Foto = { id: string; url: string; credito: string; link: string };
 const ehFortaleza = (q: string) => /fortaleza|cear[aá]|iracema|meireles|mucuripe|aldeota|cumbuco|eus[eé]bio|aquiraz|porto das dunas/i.test(q);
 const base = (u: string) => (u || "").split("?")[0];
 const pareceEmPortugues = (t: string) => /[áàâãéêíóôõúç]/i.test(t) || /\b(de|da|do|das|dos|com|para|na|uma|casal|casa|chaves?|varanda|cozinha|quarto|sala|praia|apartamento|imovel|piscina|familia|pessoas?|mulher|homem|crian[cç]a|corretor|contrato|documentos?|mesa|janela|fachada|pr[eé]dio)\b/i.test(t);
+const EH_PRAIA = /praia|beach|ocean|\bsea\b|\bmar\b|cumbuco|dunas|aquiraz|iracema/i;
+const REGIAO_FORTALEZA = /fortaleza|caucaia|cumbuco|aquiraz|eus[eé]bio|porto das dunas|maracana[uú]|cidade alpha|alphaville cear[aá]/i;
+const MAX_LOCAIS = 2;           // fotos locais por carrossel (capa + 1), pra não repetir a cidade em todo slide
 const limpar = (s: string) => String(s || "").replace(/\*/g, "").replace(/\s+/g, " ").trim();
 
 async function claude(prompt: string, maxTokens: number): Promise<string> {
@@ -171,6 +177,14 @@ function escolherDoTopo<T>(lista: T[], qtd: number): T[] {
   return out;
 }
 
+// "fortaleza" também quer dizer forte: sem isto vinham fortes de Portugal e dos EUA
+// deno-lint-ignore no-explicit-any
+function citaFortaleza(p: any): boolean {
+  // deno-lint-ignore no-explicit-any
+  const t = [p.description, p.alt_description, p.slug, ...(p.tags ?? []).map((x: any) => x?.title)].filter(Boolean).join(" ");
+  return /fortaleza|cear[aá](?![a-zà-ú])/i.test(t) && !/portugal|sagres|fortress|castle|\bfort\b/i.test(t);
+}
+
 async function buscarUnsplash(q: string, usados: Set<string>, qtd: number, pagina = 1): Promise<Foto[]> {
   const u = new URL("https://api.unsplash.com/search/photos");
   u.searchParams.set("page", String(pagina));
@@ -182,7 +196,7 @@ async function buscarUnsplash(q: string, usados: Set<string>, qtd: number, pagin
   if (!r.ok) throw new Error("unsplash " + r.status);
   const d = await r.json();
   // deno-lint-ignore no-explicit-any
-  const livres = (d.results ?? []).filter((p: any) => !usados.has("u" + p.id) && !usados.has(base(p.urls.raw)) && p.width >= 1080);
+  const livres = (d.results ?? []).filter((p: any) => (!ehFortaleza(q) || citaFortaleza(p)) && !usados.has("u" + p.id) && !usados.has(base(p.urls.raw)) && p.width >= 1080);
   if (!livres.length) return pagina === 1 && (d.total_pages ?? 1) > 1 ? await buscarUnsplash(q, usados, qtd, 2) : [];
   // deno-lint-ignore no-explicit-any
   return escolherDoTopo(livres, qtd).map((foto: any) => {
@@ -208,7 +222,7 @@ async function buscarPexels(q: string, usados: Set<string>, qtd: number, pagina 
   if (!r.ok) throw new Error("pexels " + r.status);
   const d = await r.json();
   // deno-lint-ignore no-explicit-any
-  const livres = (d.photos ?? []).filter((p: any) => !usados.has("p" + p.id) && !usados.has(base(p.src.original)) && p.width >= 1080);
+  const livres = (d.photos ?? []).filter((p: any) => (!ehFortaleza(q) || /fortaleza|cear[aá]/i.test(`${p.alt ?? ""} ${p.url ?? ""}`)) && !usados.has("p" + p.id) && !usados.has(base(p.src.original)) && p.width >= 1080);
   if (!livres.length) return pagina === 1 && d.next_page ? await buscarPexels(q, usados, qtd, 2) : [];
   // deno-lint-ignore no-explicit-any
   return escolherDoTopo(livres, qtd).map((foto: any) => {
@@ -225,10 +239,27 @@ async function buscarAoVivo(q: string, usados: Set<string>, qtd: number): Promis
   return out;
 }
 
+// acervo revisado de Fortaleza/Ceará: primeiro o tipo pedido (praia ou cidade), depois o outro
+async function doAcervoLocal(db: SupabaseClient, uid: string, praia: boolean, usados: Set<string>, qtd: number): Promise<Foto[]> {
+  const cats = praia ? ["fortaleza_praia", "fortaleza"] : ["fortaleza", "fortaleza_praia"];
+  const out = await doBanco(db, uid, cats[0], usados, qtd);
+  return out.length < qtd ? out.concat(await doBanco(db, uid, cats[1], usados, qtd - out.length)) : out;
+}
+
+// o corretor é da região? vale a cidade do perfil; sem ela, a dos imóveis cadastrados
+async function corretorDaRegiao(db: SupabaseClient, uid: string): Promise<boolean> {
+  const { data: perfil } = await db.from("profiles").select("cidade").eq("id", uid).maybeSingle();
+  if (perfil?.cidade) return REGIAO_FORTALEZA.test(perfil.cidade);
+  const { data: imoveis } = await db.from("propriedades").select("cidade").eq("corretor_id", uid).limit(30);
+  const cidades = (imoveis ?? []).map((i: { cidade: string | null }) => i.cidade ?? "").filter(Boolean);
+  return cidades.length > 0 && cidades.filter((c: string) => REGIAO_FORTALEZA.test(c)).length * 2 >= cidades.length;
+}
+
 async function fotosParaBusca(db: SupabaseClient, uid: string, q: string, usados: Set<string>, qtd: number): Promise<Foto[]> {
   const cat = categoriaDe(q);
   let fotos: Foto[] = [];
-  if (ehGenerica(q)) fotos = await doBanco(db, uid, cat, usados, qtd);                       // genérica: banco próprio (rápido, sem API)
+  if (ehFortaleza(q)) fotos = await doAcervoLocal(db, uid, EH_PRAIA.test(q), usados, qtd);   // lugar daqui: acervo revisado primeiro
+  if (fotos.length < qtd && ehGenerica(q)) fotos = fotos.concat(await doBanco(db, uid, cat, usados, qtd - fotos.length));   // genérica: banco próprio (rápido, sem API)
   if (fotos.length < qtd) fotos = fotos.concat(await buscarAoVivo(q, usados, qtd - fotos.length));   // específica: a cena pedida
   if (fotos.length < qtd) {                                                                    // amplia: tira o último detalhe da busca
     const menor = q.split(" ").slice(0, Math.max(2, q.split(" ").length - 2)).join(" ");
@@ -267,8 +298,17 @@ Deno.serve(handle(async (req) => {
 
   const imagens = [];
   const escolhidas: string[] = [];
-  for (const q of termos) {
-    const fotos = await fotosParaBusca(db, uid, q, usados, nOpcoes);
+  // foto local: só no carrossel inteiro (não em "trocar foto") e quando a busca não foi escolhida pelo corretor
+  const local = slides.length > 1 && !Array.isArray(termosDoCorretor) && await corretorDaRegiao(db, uid);
+  let locais = 0;
+  for (const [i, q] of termos.entries()) {
+    let fotos: Foto[] = [];
+    const cat = categoriaDe(q);
+    if (local && locais < MAX_LOCAIS && (i === 0 || ["cidade", "predios", "praia"].includes(cat ?? ""))) {
+      fotos = await doBanco(db, uid, cat === "praia" ? "fortaleza_praia" : "fortaleza", usados, 1);
+      if (fotos.length) locais++;
+    }
+    if (!fotos.length) fotos = await fotosParaBusca(db, uid, q, usados, nOpcoes);
     const foto = fotos[0];
     if (foto) escolhidas.push(foto.id);
     imagens.push(foto ? {

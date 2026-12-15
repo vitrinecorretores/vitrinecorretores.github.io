@@ -74,7 +74,7 @@ async function fotosDosSlides(db: SupabaseClient, assunto: string, slides: { tag
   });
   const porCat: Record<string, Foto[]> = {};
   await Promise.all([...new Set(cats)].map(async (c) => {
-    const salto = Math.floor(Math.random() * 60);
+    const salto = c === "fortaleza" ? 0 : Math.floor(Math.random() * 60);   // acervo local é pequeno: começa do início
     const { data } = await db.from("banco_fotos").select("url, credito").eq("categoria", c).eq("ativo", true).range(salto, salto + 11);
     const lista = (data ?? []) as Foto[];
     porCat[c] = lista.length ? lista.sort(() => Math.random() - 0.5) : [];

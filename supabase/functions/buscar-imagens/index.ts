@@ -239,11 +239,28 @@ async function buscarAoVivo(q: string, usados: Set<string>, qtd: number): Promis
   return out;
 }
 
-// acervo revisado de Fortaleza/Ceará: primeiro o tipo pedido (praia ou cidade), depois o outro
-async function doAcervoLocal(db: SupabaseClient, uid: string, praia: boolean, usados: Set<string>, qtd: number): Promise<Foto[]> {
-  const cats = praia ? ["fortaleza_praia", "fortaleza"] : ["fortaleza", "fortaleza_praia"];
-  const out = await doBanco(db, uid, cats[0], usados, qtd);
-  return out.length < qtd ? out.concat(await doBanco(db, uid, cats[1], usados, qtd - out.length)) : out;
+// acervo revisado de Fortaleza/Ceará. É pequeno, então as fotos giram (a usada há mais tempo volta primeiro) em vez de
+// sumirem por 90 dias como no banco comum. `evitar` = fotos que ele já viu neste pedido.
+async function doAcervoLocal(db: SupabaseClient, uid: string, cats: string[], usados: Set<string>, evitar: Set<string>, qtd: number): Promise<Foto[]> {
+  const out: Foto[] = [];
+  for (const cat of cats) {
+    if (out.length >= qtd) break;
+    const { data, error } = await db.from("banco_fotos").select("id, url, credito, link, download_location").eq("categoria", cat).eq("ativo", true).limit(300);
+    if (error) { console.error("acervo local:", error.message); continue; }
+    // deno-lint-ignore no-explicit-any
+    const livres = ((data ?? []) as any[]).filter((f) => !evitar.has(f.id) && !evitar.has(base(f.url)));
+    if (!livres.length) continue;
+    const { data: hist } = await db.from("fotos_usadas").select("foto_id, created_at").eq("corretor_id", uid).in("foto_id", livres.map((f) => f.id));
+    const ultimoUso = new Map<string, number>();
+    for (const h of hist ?? []) ultimoUso.set(h.foto_id, Math.max(ultimoUso.get(h.foto_id) ?? 0, Date.parse(h.created_at)));
+    const fila = livres.map((f) => ({ f, uso: ultimoUso.get(f.id) ?? 0, sorte: Math.random() })).sort((a, b) => a.uso - b.uso || a.sorte - b.sorte);
+    for (const { f } of fila.slice(0, qtd - out.length)) {
+      evitar.add(f.id); usados.add(f.id);
+      if (f.download_location && UNSPLASH) fetch(f.download_location, { headers: { Authorization: "Client-ID " + UNSPLASH } }).catch(() => {});
+      out.push({ id: f.id, url: f.url, credito: f.credito, link: f.link });
+    }
+  }
+  return out;
 }
 
 // o corretor é da região? vale a cidade do perfil; sem ela, a dos imóveis cadastrados
@@ -255,10 +272,10 @@ async function corretorDaRegiao(db: SupabaseClient, uid: string): Promise<boolea
   return cidades.length > 0 && cidades.filter((c: string) => REGIAO_FORTALEZA.test(c)).length * 2 >= cidades.length;
 }
 
-async function fotosParaBusca(db: SupabaseClient, uid: string, q: string, usados: Set<string>, qtd: number): Promise<Foto[]> {
+async function fotosParaBusca(db: SupabaseClient, uid: string, q: string, usados: Set<string>, evitar: Set<string>, qtd: number): Promise<Foto[]> {
   const cat = categoriaDe(q);
   let fotos: Foto[] = [];
-  if (ehFortaleza(q)) fotos = await doAcervoLocal(db, uid, EH_PRAIA.test(q), usados, qtd);   // lugar daqui: acervo revisado primeiro
+  if (ehFortaleza(q)) fotos = await doAcervoLocal(db, uid, EH_PRAIA.test(q) ? ["fortaleza_praia", "fortaleza"] : ["fortaleza", "fortaleza_praia"], usados, evitar, qtd);   // lugar daqui: acervo revisado primeiro
   if (fotos.length < qtd && ehGenerica(q)) fotos = fotos.concat(await doBanco(db, uid, cat, usados, qtd - fotos.length));   // genérica: banco próprio (rápido, sem API)
   if (fotos.length < qtd) fotos = fotos.concat(await buscarAoVivo(q, usados, qtd - fotos.length));   // específica: a cena pedida
   if (fotos.length < qtd) {                                                                    // amplia: tira o último detalhe da busca
@@ -292,6 +309,7 @@ Deno.serve(handle(async (req) => {
   if (Array.isArray(termosDoCorretor) && (traduzir || termos.some(pareceEmPortugues))) termos = await traduzirBuscas(termos);
 
   const usados = new Set<string>((Array.isArray(excluir) ? excluir : []).map((u: unknown) => base(String(u))));
+  const evitar = new Set<string>(usados);   // só o que ele já viu neste pedido (o histórico entra em `usados`)
   const { data: jaUsadas } = await db.from("fotos_usadas").select("foto_id").eq("corretor_id", uid)
     .order("created_at", { ascending: false }).limit(MEMORIA_FOTOS);
   for (const r of jaUsadas ?? []) usados.add(r.foto_id);
@@ -305,10 +323,10 @@ Deno.serve(handle(async (req) => {
     let fotos: Foto[] = [];
     const cat = categoriaDe(q);
     if (local && locais < MAX_LOCAIS && (i === 0 || ["cidade", "predios", "praia"].includes(cat ?? ""))) {
-      fotos = await doBanco(db, uid, cat === "praia" ? "fortaleza_praia" : "fortaleza", usados, 1);
+      fotos = await doAcervoLocal(db, uid, [cat === "praia" ? "fortaleza_praia" : "fortaleza"], usados, evitar, 1);
       if (fotos.length) locais++;
     }
-    if (!fotos.length) fotos = await fotosParaBusca(db, uid, q, usados, nOpcoes);
+    if (!fotos.length) fotos = await fotosParaBusca(db, uid, q, usados, evitar, nOpcoes);
     const foto = fotos[0];
     if (foto) escolhidas.push(foto.id);
     imagens.push(foto ? {

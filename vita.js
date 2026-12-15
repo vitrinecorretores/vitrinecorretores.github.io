@@ -55,6 +55,7 @@
   var css = document.createElement("style");
   css.textContent =
     "#vita-fab{position:fixed;right:18px;bottom:18px;z-index:900;display:flex;align-items:center;gap:8px;padding:5px 14px 5px 5px;border-radius:999px;border:1px solid rgba(212,255,63,.4);background:#111113;color:#fafafa;font:600 13px/1 inherit;cursor:pointer;box-shadow:0 10px 30px -8px rgba(0,0,0,.6),0 0 0 4px rgba(212,255,63,.06);transition:transform .15s;}" +
+    "#vita-fab.vita-sai{opacity:0;visibility:hidden;pointer-events:none;}" +
     "#vita-fab:hover{transform:translateY(-2px);} #vita-fab .vita-av{width:38px;height:38px;}" +
     "#vita-fab .vita-on{position:absolute;left:34px;top:6px;width:9px;height:9px;border-radius:50%;background:#4ADE80;border:2px solid #111113;}" +
     ".vita-av{display:inline-block;border-radius:50%;overflow:hidden;flex:none;} .vita-av svg{width:100%;height:100%;display:block;}" +
@@ -145,4 +146,24 @@
   function sync() { var on = appView && !appView.hidden; fab.hidden = !on; if (!on) fechar(); }
   if (appView) new MutationObserver(sync).observe(appView, { attributes: true, attributeFilter: ["hidden"] });
   sync();
+
+  // 15/12/2026: o balão sai da frente quando fica por cima dos botões do assistente (Voltar / Cancelar / Continuar)
+  function cobreBotoes() {
+    if (fab.hidden || aberto) return false;
+    var f = fab.getBoundingClientRect();
+    return Array.prototype.some.call(document.querySelectorAll(".wizard-foot button"), function (b) {
+      var r = b.getBoundingClientRect();
+      return r.width > 0 && r.left < f.right + 6 && r.right > f.left - 6 && r.top < f.bottom + 6 && r.bottom > f.top - 6;
+    });
+  }
+  var marcado = false;
+  function agendar() {
+    if (marcado) return;
+    marcado = true;
+    requestAnimationFrame(function () { marcado = false; fab.classList.toggle("vita-sai", cobreBotoes()); });
+  }
+  window.addEventListener("scroll", agendar, { passive: true, capture: true });
+  window.addEventListener("resize", agendar);
+  document.addEventListener("click", function () { setTimeout(agendar, 60); });
+  if (appView && window.ResizeObserver) new ResizeObserver(agendar).observe(appView);   // passo mudou ou a IA preencheu os slides
 })();

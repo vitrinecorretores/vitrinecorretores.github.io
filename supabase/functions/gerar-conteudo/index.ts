@@ -18,9 +18,11 @@
 //             chip no direcionamento); sem escolha, a IA escolhe o melhor entre os que estão EM ALTA e devolve
 //             `formato` + `template_sugerido`. Regras novas do algoritmo (dez/2026): envios são o sinal nº1,
 //             o slide 2 é o segundo gancho (o Instagram reapresenta o carrossel a partir dele), uma ideia por slide.
+// 15/12/2026: Claude pelo Amazon Bedrock, com reserva na API da Anthropic (ia.ts).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { numerosInventados, tirarFrases } from "./trava-numeros.ts";
+import { chamarClaude } from "./ia.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -232,22 +234,13 @@ Deno.serve(async (req: Request) => {
     async function gerar(maxTokens: number, extra = "") {
       let r: Response;
       try {
-        r = await fetch("https://api.anthropic.com/v1/messages", {
-        signal: AbortSignal.timeout(60000),
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": ANTHROPIC_API_KEY,
-          "anthropic-version": "2023-06-01",
-        },
-        body: JSON.stringify({
+        r = await chamarClaude({
           model: "claude-sonnet-5-5",   // 04/12/2026: claude-sonnet-4-5 foi aposentado em 30/11/2026
           max_tokens: maxTokens,
           // cache de prompt: o texto fixo de instruções sai mais barato nas chamadas seguintes (5 min)
           system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
           messages: [{ role: "user", content: pedidoCompleto + extra }],
-        }),
-        });
+        }, { signal: AbortSignal.timeout(60000) });
       } catch (_e) {
         console.error("gerar-conteudo: a API da Anthropic demorou mais de 60s");
         return { erroIA: { status: 504, codigo: "ia_timeout", msg: "A IA demorou demais pra responder. Tenta de novo." }, repetir: false };

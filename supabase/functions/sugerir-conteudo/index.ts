@@ -17,8 +17,10 @@
 //   (ativo=true) via service role, pra terem um id real e poderem ser referenciados por
 //   carrosseis.topico_id (que tem foreign key pra topicos.id) quando o corretor salvar um
 //   carrossel a partir de uma dessas sugestões.
+// 15/12/2026: Claude pelo Amazon Bedrock, com reserva na API da Anthropic (ia.ts).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { chamarClaude } from "./ia.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -93,21 +95,12 @@ function erroDaIA(status: number, corpo: string): IAError {
 }
 
 async function callClaudeOnce(system: string, userPrompt: string, maxTokens: number, model: string) {
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    signal: AbortSignal.timeout(45000),
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": ANTHROPIC_API_KEY!,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: maxTokens,
-      system,
-      messages: [{ role: "user", content: userPrompt }],
-    }),
-  });
+  const res = await chamarClaude({
+    model,
+    max_tokens: maxTokens,
+    system,
+    messages: [{ role: "user", content: userPrompt }],
+  }, { signal: AbortSignal.timeout(45000) });
   if (!res.ok) {
     const errText = await res.text();
     console.error("sugerir-conteudo: erro da API da Anthropic:", res.status, errText.slice(0, 500));

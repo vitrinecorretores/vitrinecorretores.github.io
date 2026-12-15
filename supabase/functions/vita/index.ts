@@ -4,6 +4,7 @@
 // 04/11/2026: conhece a promoção em vigor (Black Friday até 30/11; fora dela, 30% no 1º mês) — mesmas regras do stripe-checkout.
 // 04/12/2026: os preços da Black Friday viraram o preço normal (tabela planos), sem desconto de 1º mês. Pix de 1 mês: R$ 49,90.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { chamarClaude } from "./ia.ts";
 
 const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || "*";
 const CORS = { "Access-Control-Allow-Origin": ALLOWED_ORIGIN, "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
@@ -90,12 +91,10 @@ Deno.serve(async (req) => {
     const nome = (perfil?.nome || "").split(" ")[0];
     msgs.push({ role: "user", content: (nome ? `[Corretor: ${nome}] ` : "") + pergunta });
 
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      signal: AbortSignal.timeout(30000),
-      headers: { "content-type": "application/json", "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: "claude-haiku-4-5", max_tokens: 350, system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }], messages: msgs }),
-    });
+    const r = await chamarClaude(
+      { model: "claude-haiku-4-5", max_tokens: 350, system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }], messages: msgs },
+      { signal: AbortSignal.timeout(30000) },
+    );
     // deno-lint-ignore no-explicit-any
     const j: any = await r.json().catch(() => ({}));
     if (!r.ok) { console.error("vita:", r.status, JSON.stringify(j).slice(0, 300)); return json({ error: "A Vita está indisponível agora. Tente de novo em instantes." }, 503); }

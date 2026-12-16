@@ -73,7 +73,7 @@ Deno.serve(async (req) => {
       if (dup) { if (dup.code === "23505") repetidos++; else { falhas++; console.error("boas-vindas: erro ao reservar", dup.message); } continue; }
       const [{ count }, { data: ass }] = await Promise.all([
         db.from("carrosseis").select("id", { count: "exact", head: true }).eq("corretor_id", p.id),
-        db.from("assinaturas").select("status").eq("corretor_id", p.id).eq("status", "ativa").limit(1),
+        db.from("assinaturas").select("status").eq("corretor_id", p.id).eq("status", "ativa").not("teste_equipe", "is", true).limit(1),
       ]);
       const s: Situacao = ass?.length ? "assinou" : count ? "criou" : "novo";
       if (await enviar(p.email, p.nome ?? "", "Ficou alguma dúvida na Vitrine?", corpo(p.nome ?? "", s))) {

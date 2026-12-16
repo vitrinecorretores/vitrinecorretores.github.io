@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
     const { data: cfg } = await db.from("config_privada").select("valor").eq("chave", "monitor_chave").maybeSingle();
     if (!cfg?.valor || req.headers.get("x-monitor-chave") !== cfg.valor) return json({ ok: false }, 401);
     const body = await req.json().catch(() => ({}));
-    if (body?.conexao === true) { const r = await budgets("AKIAIOSFODNN7EXAMPLE", "chave-falsa-so-para-teste"); return json({ status: r.status, corpo: r.corpo.slice(0, 200) }); }
+    if (body?.conexao === true) { const r = await budgets("TESTE", "teste"); return json({ status: r.status, corpo: r.corpo.slice(0, 200) }); }
 
     const id = (Deno.env.get("AWS_GASTOS_KEY_ID") ?? "").trim(), segredo = (Deno.env.get("AWS_GASTOS_SECRET") ?? "").trim();
     if (!id || !segredo) return json({ ok: true, configurado: false });

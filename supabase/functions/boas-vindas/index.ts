@@ -57,6 +57,23 @@ Deno.serve(async (req) => {
       return json({ ok: enviados === 3, teste: true, enviados });
     }
 
+    // Body { "email_errado": { corretor_id, email } }: pergunta no endereço provável se a pessoa digitou errado no cadastro.
+    // Só aceita o mesmo nome antes do @ e cadastro não confirmado; não altera a conta e manda uma única vez.
+    if (body?.email_errado) {
+      const { corretor_id, email } = body.email_errado;
+      const { data: u } = await db.auth.admin.getUserById(String(corretor_id));
+      const atual = u?.user?.email ?? "", novo = String(email ?? "").trim().toLowerCase();
+      if (!atual || u?.user?.email_confirmed_at || novo === atual || !/^[^@\s]+@[^@\s]+\.[a-z.]+$/.test(novo) || novo.split("@")[0] !== atual.split("@")[0]) return json({ ok: false, motivo: "não confere" }, 400);
+      const reserva = `email_errado:${corretor_id}`;
+      const { error: dup } = await db.from("avisos_enviados").insert({ chave: reserva, evento: "email_errado", corretor_id });
+      if (dup) return json({ ok: false, motivo: "já enviado" });
+      const { data: p } = await db.from("profiles").select("nome").eq("id", corretor_id).maybeSingle();
+      const primeiro = esc((p?.nome ?? "").trim().split(/\s+/)[0] ?? "");
+      const ok = await enviar(novo, p?.nome ?? "", "Está com dificuldade para entrar na Vitrine?", `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#1a1a2e"><p>Oi${primeiro ? `, ${primeiro}` : ""}! Aqui é a Vita, assistente virtual da Vitrine, a plataforma de posts para corretores de imóveis 😊</p><p>Recebemos um cadastro com o e-mail <b>${esc(atual)}</b>, que parece ter sido digitado errado. Por isso, a confirmação da conta não deve ter chegado.</p><p><b>Foi você?</b> Responda este e-mail com um "sim, este é o meu e-mail", e a equipe corrige o cadastro para você conseguir entrar.</p><p>Se tiver qualquer dificuldade ou dúvida, pode responder aqui ou me chamar no <a href="https://wa.me/5585991517218">WhatsApp (85) 99151-7218</a>.</p><p>Se não foi você, é só ignorar esta mensagem.</p><p>Vita, assistente virtual da Vitrine</p></div>`);
+      if (!ok) await db.from("avisos_enviados").delete().eq("chave", reserva);
+      return json({ ok });
+    }
+
     const { data: chave } = await db.from("agente_config").select("valor").eq("chave", "boas_vindas_ativo").maybeSingle();
     const ativo = chave?.valor === "sim";
     const [de, ate] = ontem();

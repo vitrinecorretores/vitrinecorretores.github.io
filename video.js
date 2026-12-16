@@ -209,7 +209,7 @@
       var i = new Image(); i.crossOrigin = "anonymous";
       var t = setTimeout(function () { ok(null); }, 20000);
       i.onload = function () { clearTimeout(t); ok(i); }; i.onerror = function () { clearTimeout(t); ok(null); };
-      i.src = u;
+      i.src = window.VitrineCdn ? window.VitrineCdn(u) : u;
     });
   }
   function baixar(blob, nome) {
@@ -306,7 +306,7 @@
   var TRILHAS_URL = "https://qbfmozumntequvecttfs.supabase.co/storage/v1/object/public/slides-render/f13c2703-8848-485a-ae60-97e139a2b0a6/trilhas/";
   var trilhaCache = {};
   function carregarTrilha(id) {
-    if (!trilhaCache[id]) trilhaCache[id] = fetch(TRILHAS_URL + id + ".wav").then(function (r) {
+    if (!trilhaCache[id]) trilhaCache[id] = fetch((window.VitrineCdn ? window.VitrineCdn(TRILHAS_URL + id + ".wav") : TRILHAS_URL + id + ".wav")).then(function (r) {
       if (!r.ok) throw new Error("Não consegui baixar a trilha.");
       return r.blob();
     }).then(function (b) { return new File([b], "trilha-" + id + ".wav", { type: "audio/wav" }); })

@@ -5,6 +5,13 @@
      CONFIG
   ============================================================ */
   var SUPABASE_URL = "https://qbfmozumntequvecttfs.supabase.co";
+  // CDN (CloudFront, plano grátis) na frente das imagens públicas do Storage. Vazio = desligado (volta a usar o Supabase direto).
+  // Preencher com o endereço do CloudFront, sem barra no fim. Ex.: "https://d1234abcd.cloudfront.net"
+  var CDN_IMG = "https://d3gdl4asfg89zh.cloudfront.net";
+  var PREFIXO_PUBLICO = SUPABASE_URL + "/storage/v1/object/public/slides-render/";
+  // troca só a leitura: o banco continua guardando o endereço do Supabase (os arquivos nunca são sobrescritos, então o cache longo é seguro)
+  function viaCdn(u) { u = String(u || ""); return CDN_IMG && u.indexOf(PREFIXO_PUBLICO) === 0 ? CDN_IMG + "/" + u.slice(PREFIXO_PUBLICO.length) : u; }
+  window.VitrineCdn = viaCdn;
   // 04/12/2026: Meta aprovou instagram_business_basic + content_publish e o app está publicado — publicação automática liberada
   var IG_API_LIBERADA = true;
   var GOOGLE_CLIENT_ID = "808533432764-ptcigd0vdfrl02v49qvm94iii44gvorn.apps.googleusercontent.com";
@@ -73,7 +80,7 @@
     window.__vitrineFallback = window.__vitrineFallback || {};
     window.__vitrineFallback[id] = fallbackSvg;
     // sem onerror inline (permite CSP sem 'unsafe-inline'); o fallback é tratado por um listener global de "error"
-    return '<img src="' + escapeHtml(safeUrl(url)) + '" alt="" loading="lazy" data-fb="' + id + '">';
+    return '<img src="' + escapeHtml(safeUrl(viaCdn(url))) + '" alt="" loading="lazy" data-fb="' + id + '">';
   }
   function pollinationsUrl(prompt, w, h) {
     return "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=" + (w || 480) + "&height=" + (h || 600) + "&nologo=true";
@@ -139,7 +146,7 @@
   }
   // miniatura leve para a escolha (as CDNs do Unsplash/Pexels redimensionam pela URL)
   function miniaturaFoto(u) {
-    u = String(u || "");
+    u = viaCdn(u);
     if (/images\.unsplash\.com/.test(u)) return u.replace(/([?&])w=\d+/, "$1w=240").replace(/([?&])h=\d+/, "$1h=300");
     if (/images\.pexels\.com/.test(u)) return u.split("?")[0] + "?auto=compress&cs=tinysrgb&h=300";
     return u;
@@ -653,7 +660,7 @@
       var t = setTimeout(function () { resolve(null); }, 20000);
       img.onload = function () { clearTimeout(t); resolve(melhorar && window.VitrineFotos ? window.VitrineFotos.melhorar(img, url) : img); };
       img.onerror = function () { clearTimeout(t); resolve(null); };
-      img.src = url;
+      img.src = viaCdn(url);
     });
   }
 
@@ -3357,7 +3364,7 @@
         todasImportadas.map(function (u, i) {
           var on = fotosImportadas.indexOf(u) >= 0;
           return '<button type="button" data-fi="' + i + '" title="' + (on ? "Tirar do imóvel" : "Usar no imóvel") + '" style="position:relative;padding:0;border:2px solid ' + (on ? "var(--accent)" : "transparent") + ';border-radius:8px;overflow:hidden;aspect-ratio:1;background:#18181B;cursor:pointer;opacity:' + (on ? 1 : .45) + '">' +
-            '<img src="' + escapeHtml(u) + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;">' +
+            '<img src="' + escapeHtml(viaCdn(u)) + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;">' +
             (on ? '<span style="position:absolute;top:3px;right:3px;background:var(--accent);color:#0A0A0A;border-radius:50%;width:18px;height:18px;font-size:12px;line-height:18px;font-weight:700;">✓</span>' : '') +
             '</button>';
         }).join("") + '</div>';

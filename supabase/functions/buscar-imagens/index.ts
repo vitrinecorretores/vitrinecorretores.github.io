@@ -185,6 +185,11 @@ function citaFortaleza(p: any): boolean {
   return /fortaleza|cear[aá](?![a-zà-ú])/i.test(t) && !/portugal|sagres|fortress|castle|\bfort\b/i.test(t);
 }
 
+// 16/12/2026 — limite do Unsplash (50 buscas/hora na chave atual): quando ele recusa (403/429) ou avisa que a cota zerou,
+// paramos de chamá-lo por um tempo e usamos Pexels/banco próprio, em vez de insistir em cada slide.
+const PAUSA_UNSPLASH_MS = 10 * 60_000;
+let unsplashPausadoAte = 0;
+
 async function buscarUnsplash(q: string, usados: Set<string>, qtd: number, pagina = 1): Promise<Foto[]> {
   const u = new URL("https://api.unsplash.com/search/photos");
   u.searchParams.set("page", String(pagina));
@@ -193,7 +198,16 @@ async function buscarUnsplash(q: string, usados: Set<string>, qtd: number, pagin
   u.searchParams.set("content_filter", "high");
   u.searchParams.set("per_page", "20");
   const r = await fetch(u, { headers: { Authorization: `Client-ID ${UNSPLASH}`, "Accept-Version": "v1" } });
+  const restam = r.headers.get("x-ratelimit-remaining");
+  if (r.status === 403 || r.status === 429) {
+    const jaPausado = Date.now() < unsplashPausadoAte;
+    unsplashPausadoAte = Date.now() + PAUSA_UNSPLASH_MS;
+    const motivo = (await r.text().catch(() => "")).slice(0, 120);
+    if (!jaPausado) console.error(`unsplash erro ${r.status} (restam ${restam ?? "?"}): ${motivo} — pausado por 10 min, usando a reserva`);
+    return [];
+  }
   if (!r.ok) throw new Error("unsplash " + r.status);
+  if (restam === "0") unsplashPausadoAte = Date.now() + PAUSA_UNSPLASH_MS;
   const d = await r.json();
   // deno-lint-ignore no-explicit-any
   const livres = (d.results ?? []).filter((p: any) => (!ehFortaleza(q) || citaFortaleza(p)) && !usados.has("u" + p.id) && !usados.has(base(p.urls.raw)) && p.width >= 1080);
@@ -234,7 +248,7 @@ async function buscarPexels(q: string, usados: Set<string>, qtd: number, pagina 
 // Unsplash primeiro (melhor relevância); Pexels completa ou substitui se o Unsplash falhar/limitar
 async function buscarAoVivo(q: string, usados: Set<string>, qtd: number): Promise<Foto[]> {
   let out: Foto[] = [];
-  if (UNSPLASH) { try { out = await buscarUnsplash(q, usados, qtd); } catch (e) { console.error("unsplash", q, String(e)); } }
+  if (UNSPLASH && Date.now() >= unsplashPausadoAte) { try { out = await buscarUnsplash(q, usados, qtd); } catch (e) { console.error("unsplash", q, String(e)); } }
   if (out.length < qtd && PEXELS) { try { out = out.concat(await buscarPexels(q, usados, qtd - out.length)); } catch (e) { console.error("pexels", q, String(e)); } }
   return out;
 }

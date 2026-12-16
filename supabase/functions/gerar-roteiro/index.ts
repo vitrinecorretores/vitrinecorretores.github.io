@@ -7,6 +7,7 @@
 // 15/12/2026: Claude pelo Amazon Bedrock, com reserva na API da Anthropic (ia.ts).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { chamarClaude } from "./ia.ts";
+import { numerosInventados } from "./trava-numeros.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -22,6 +23,9 @@ const CORS = {
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
+// trava de números: descarta as linhas em que a IA inventou número ou estatística que não está nos dados
+const semInventados = (v: unknown, entrada: string) =>
+  String(v ?? "").split(/\n+/).filter((l) => numerosInventados(l, entrada).length === 0).join("\n");
 const txt = (v: unknown, n: number) => String(v ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, n);
 
 const SYSTEM = `Você escreve roteiros de vídeo curto (Reels) para corretores de imóveis brasileiros lerem no teleprompter olhando para a câmera.
@@ -108,17 +112,18 @@ Deno.serve(async (req: Request) => {
     if (imovel) {
       const cenas = (Array.isArray(parsed.cenas) ? parsed.cenas : [])
         .map((c: any) => ({ tela: linha(c?.tela, 34).replace(/[.;]+$/, ""), fala: linha(c?.fala, 220) }))
-        .filter((c: any) => c.tela && c.fala).slice(0, 6);
+        .filter((c: any) => c.tela && c.fala)
+        .filter((c: any) => numerosInventados(`${c.tela} ${c.fala}`, tema).length === 0).slice(0, 6);
       if (!cenas.length) return json({ error: "A IA respondeu num formato inesperado. Tenta de novo." }, 502);
       await supabase.from("geracoes_log").insert({ corretor_id: corretorId });
       return json({
-        gancho: linha(parsed.gancho, 300), gancho_tela: linha(parsed.gancho_tela, 44),
+        gancho: linha(semInventados(parsed.gancho, tema), 300), gancho_tela: linha(parsed.gancho_tela, 44),
         cenas, roteiro: cenas.map((c: any) => c.fala).join("\n"),
-        cta: linha(parsed.cta, 300), legenda: lim(parsed.legenda, 600),
+        cta: linha(semInventados(parsed.cta, tema), 300), legenda: lim(parsed.legenda, 600),
       });
     }
     await supabase.from("geracoes_log").insert({ corretor_id: corretorId });
-    return json({ gancho: lim(parsed.gancho, 300), roteiro: lim(parsed.roteiro, 2000), cta: lim(parsed.cta, 300), legenda: lim(parsed.legenda, 600) });
+    return json({ gancho: lim(semInventados(parsed.gancho, tema), 300), roteiro: lim(semInventados(parsed.roteiro, tema), 2000), cta: lim(semInventados(parsed.cta, tema), 300), legenda: lim(parsed.legenda, 600) });
   } catch (e) {
     console.error("gerar-roteiro: erro inesperado:", e);
     return json({ error: "Erro interno. Tenta de novo." }, 500);

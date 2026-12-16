@@ -3,6 +3,7 @@
 //     renovado quando um post saía, então uma conta parada por ~50 dias perdia a conexão);
 //  2) apaga do Storage as imagens já usadas de carrosséis publicados há mais de 30 dias (o plano grátis do Supabase
 //     tem 1 GB). Se o corretor quiser publicar de novo, o app gera as imagens outra vez.
+//  3) apaga os vídeos sem uso há mais de 30 dias (lista vem da função SQL videos_sem_uso; nunca inclui agendados).
 // Trava: no máximo 1 rodada a cada 20h (tabela lotes_ia). Não recebe nada do chamador.
 // Configuração no painel: "Verify JWT" DESLIGADO (o pg_net chama sem login).
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
@@ -68,6 +69,16 @@ async function limparImagens(db: SupabaseClient) {
   return { carrosseis, arquivos };
 }
 
+async function limparVideos(db: SupabaseClient) {
+  const { data, error } = await db.rpc("videos_sem_uso", { p_limite: 50 });
+  if (error) throw new Error(error.message);
+  const lista = (data ?? []) as { caminho: string; bytes: number }[];
+  if (!lista.length) return { arquivos: 0, mb: 0 };
+  const { data: apagados, error: erro } = await db.storage.from(BUCKET).remove(lista.map((v) => v.caminho));
+  if (erro) throw new Error(erro.message);
+  return { arquivos: apagados?.length ?? 0, mb: Math.round(lista.reduce((t, v) => t + Number(v.bytes), 0) / 1048576) };
+}
+
 Deno.serve(async () => {
   try {
     const db = admin();
@@ -77,7 +88,8 @@ Deno.serve(async () => {
 
     const tokens = await renovarTokens(db).catch((e) => ({ erro: (e as Error).message }));
     const imagens = await limparImagens(db).catch((e) => ({ erro: (e as Error).message }));
-    const resultado = { tokens, imagens };
+    const videos = await limparVideos(db).catch((e) => ({ erro: (e as Error).message }));
+    const resultado = { tokens, imagens, videos };
     await db.from("lotes_ia").insert({ tipo: "manutencao", status: "processado", processado_em: new Date().toISOString(), detalhe: JSON.stringify(resultado).slice(0, 900) });
     return json({ acao: "feito", resultado });
   } catch (e) {

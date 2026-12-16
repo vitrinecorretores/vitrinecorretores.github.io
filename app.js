@@ -2150,6 +2150,38 @@
       google.accounts.id.renderButton(box, { type: "standard", theme: "outline", size: "large", shape: "pill", text: authMode === "signup" ? "signup_with" : "signin_with", locale: "pt-BR", width: Math.min(box.offsetWidth || 320, 400) });
     } catch (e) { /* sem o script do Google: continua o botão normal */ }
   }
+  // E-mail digitado errado no cadastro (ex.: hotmai.com): devolve o endereço corrigido, ou null se parece certo
+  var DOMINIOS_ERRADOS = { hotmai: "hotmail", hotmal: "hotmail", hotmial: "hotmail", hotmil: "hotmail", homail: "hotmail", hotamil: "hotmail", hotmaill: "hotmail",
+    gmai: "gmail", gmial: "gmail", gmal: "gmail", gnail: "gmail", gamil: "gmail", gmeil: "gmail", gemail: "gmail", gmaill: "gmail",
+    outlok: "outlook", outloo: "outlook", otlook: "outlook", yaho: "yahoo", yhaoo: "yahoo", iclou: "icloud", iclod: "icloud" };
+  function sugerirEmail(email) {
+    var m = /^([^@\s]+)@([^@\s.]+)\.([^@\s]+)$/.exec(String(email || "").trim().toLowerCase());
+    if (!m) return null;
+    var prov = DOMINIOS_ERRADOS[m[2]] || m[2], fim = m[3];
+    var conhecido = /^(hotmail|gmail|outlook|yahoo|icloud)$/.test(prov);
+    if (conhecido && /^(co|cm|om|con|comm|cmo)$/.test(fim)) fim = "com";
+    if (conhecido && fim === "combr") fim = "com.br";
+    if (/^(gmail|icloud)$/.test(prov) && fim === "com.br") fim = "com";
+    fim = fim.replace(/^con$/, "com").replace(/^con\.br$/, "com.br");
+    var certo = prov + "." + fim;
+    return certo === m[2] + "." + m[3] ? null : m[1] + "@" + certo;
+  }
+  // depois do cadastro: saída imediata para quem errou o e-mail ou não recebeu a confirmação
+  function ajudaConfirmacao(view, email, nome, tel, imob) {
+    var nota = qs(".auth-note", view); if (!nota) return;
+    var zap = "https://wa.me/5585991517218?text=" + encodeURIComponent("Oi! Criei minha conta na Vitrine com o e-mail " + email + " e não consegui confirmar. Pode me ajudar?");
+    var d = document.createElement("div");
+    d.style.marginTop = "10px";
+    d.innerHTML = '<button type="button" class="auth-link" id="auth-corrigir">E-mail errado? Corrigir</button><br>' +
+      '<a class="auth-link" id="auth-ajuda-zap" href="' + escapeHtml(zap) + '" target="_blank" rel="noopener">Não chegou? Chame no WhatsApp</a>';
+    nota.appendChild(d);
+    qs("#auth-corrigir", d).onclick = function () {
+      authMode = "signup"; renderAuthView();
+      qs("#auth-nome").value = nome || ""; qs("#auth-tel").value = tel || "";
+      qs("#auth-imob").checked = !!imob;
+      var c = qs("#auth-email"); c.value = email; c.focus(); c.select();
+    };
+  }
   function renderAuthView(errorMsg, noteMsg) {
     if (authMode === "recuperar") { renderRecuperar(errorMsg, noteMsg); return; }
     if (authMode === "nova-senha") { renderNovaSenha(errorMsg); return; }
@@ -2171,7 +2203,7 @@
       (authMode === "signup" ? '<label class="auth-field">Nome<input type="text" id="auth-nome" autocomplete="name" required></label>' +
         '<label class="auth-field">Celular (WhatsApp)<input type="tel" id="auth-tel" autocomplete="tel" inputmode="tel" placeholder="(85) 99999-9999" required></label>' +
         '<label class="auth-imob"><input type="checkbox" id="auth-imob"' + (ehLinkImobiliaria() ? " checked" : "") + '><span><b>Sou gestor(a) de imobiliária</b><small>Teste de 14 dias para a equipe inteira (até 10 corretores), sem cartão</small></span></label>' : "") +
-      '<label class="auth-field">E-mail<input type="email" id="auth-email" autocomplete="email" required></label>' +
+      '<label class="auth-field">E-mail<input type="email" id="auth-email" autocomplete="email" required></label><div id="auth-email-dica" role="alert" hidden></div>' +
       '<label class="auth-field">Senha<input type="password" id="auth-pass" autocomplete="' + (authMode === "signup" ? "new-password" : "current-password") + '" minlength="' + (authMode === "signup" ? 8 : 6) + '" required></label>' +
       (authMode === "signup" ? '<p class="auth-hint" style="margin:-4px 0 10px;font-size:12.5px;color:var(--ink-muted);">Mínimo de 8 caracteres, com letra maiúscula, letra minúscula e número.</p>'
         : '<div style="text-align:right;margin:-6px 0 12px;"><button type="button" class="auth-link" id="auth-esqueci">Esqueci minha senha</button></div>') +
@@ -2193,8 +2225,25 @@
     qsa("[data-authmode]", view).forEach(function (b) {
       b.addEventListener("click", function () { authMode = b.dataset.authmode; renderAuthView(); });
     });
+    // aviso na hora: "você quis dizer fulano@hotmail.com?"
+    var emailConferido = "";
+    function conferirEmail() {
+      var campo = qs("#auth-email", view), dica = qs("#auth-email-dica", view);
+      var certo = authMode === "signup" && campo.value.trim() !== emailConferido ? sugerirEmail(campo.value) : null;
+      dica.hidden = !certo;
+      if (!certo) { dica.innerHTML = ""; return true; }
+      dica.className = "auth-error";
+      dica.innerHTML = 'Confira seu e-mail. Você quis dizer <b style="overflow-wrap:anywhere;">' + escapeHtml(certo) + '</b>?' +
+        '<button type="button" class="btn btn-primary btn-sm" id="auth-email-usar" style="display:block;width:100%;margin-top:8px;">Sim, corrigir</button>' +
+        '<button type="button" class="auth-link" id="auth-email-manter" style="display:block;margin:8px auto 0;">Não, meu e-mail está certo</button>';
+      qs("#auth-email-usar", dica).onclick = function () { campo.value = certo; conferirEmail(); };
+      qs("#auth-email-manter", dica).onclick = function () { emailConferido = campo.value.trim(); conferirEmail(); };
+      return false;
+    }
+    qs("#auth-email", view).addEventListener("change", conferirEmail);
     qs("#auth-form", view).addEventListener("submit", async function (e) {
       e.preventDefault();
+      if (!conferirEmail()) { qs("#auth-email-dica", view).scrollIntoView({ block: "center" }); return; }
       var btn = document.getElementById("auth-submit");
       var email = qs("#auth-email", view).value.trim();
       var pass = qs("#auth-pass", view).value;
@@ -2219,6 +2268,7 @@
               ? "Conta criada! Confirme pelo link que enviamos para " + email + " e entre: o teste de 14 dias da sua equipe já está liberado. Depois, é só nos avisar no WhatsApp qual e-mail você usou."
               : "Conta criada! Verifique seu e-mail (" + email + ") para confirmar o cadastro e depois faça login.");
             authMode = "login";
+            ajudaConfirmacao(view, email, nome, tel, imob);
             return;
           }
         } else {

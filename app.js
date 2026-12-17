@@ -444,13 +444,13 @@
 
   /* ---------------- toast ---------------- */
   var toastTimer;
-  function toast(msg) {
+  function toast(msg, ms) {
     var el = document.getElementById("toast");
     if (!el) return;
     el.textContent = msg;
     el.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2600);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, ms || 2600);
   }
 
   /* ---------------- promoção de lançamento ---------------- */
@@ -3205,8 +3205,34 @@
       var fotos = atuais.concat(novas);
       await DB.update("propriedades", "id=eq." + encodeURIComponent(p.id), { fotos: fotos });
       p.fotos = fotos;
+      avisarFotosBorradas(novas);
     }
     if (falhas) throw new Error(novas.length + " foto(s) salva(s), mas " + falhas + " não subiram. Tente enviar essas de novo em \"Fotos\".");
+  }
+  // 17/12/2026: aviso de foto borrada (Amazon Rekognition, função foto-qualidade). Só avisa, nunca bloqueia:
+  // a foto já está salva. Desligar: secret FOTO_BORRADA=off (a função responde ligado:false e nada aparece).
+  var fotosBorradas = {};
+  function avisarFotosBorradas(urls) {
+    if (!urls || !urls.length) return;
+    callFunction("foto-qualidade", { fotos: urls.slice(0, 15) }).then(function (r) {
+      if (!r || !r.ligado || !Array.isArray(r.fotos)) return;
+      var n = 0;
+      r.fotos.forEach(function (f) { if (f && f.borrada && urls.indexOf(f.url) >= 0) { fotosBorradas[f.url] = true; n++; } });
+      if (!n) return;
+      toast(n === 1 ? "1 foto parece tremida ou borrada. Vale trocar por uma mais nítida em \"Fotos\"."
+        : n + " fotos parecem tremidas ou borradas. Vale trocar por outras mais nítidas em \"Fotos\".", 7000);
+      var aberto = document.querySelector(".imv-fotos");
+      if (aberto) qsa(".imv-foto[data-u]", aberto).forEach(function (el) {
+        if (fotosBorradas[el.getAttribute("data-u")] && !el.querySelector(".imv-borrada")) el.insertAdjacentHTML("beforeend", '<span class="imv-borrada">Parece borrada</span>');
+      });
+    }).catch(function () {});
+  }
+  // 17/12/2026: divide o campo de diferenciais em itens. Antes era split(","), que quebrava números com vírgula
+  // ("232,44 m²" virava "232" e "44 m²"). Agora: vírgula entre dígitos fica, e quebra de linha ou ";" também separam.
+  function dividirDiferenciais(txt) {
+    return String(txt || "").replace(/(\d),(?=\d)/g, "$1\u0000").split(/[,;\n]+/)
+      .map(function (x) { return x.replace(/\u0000/g, ",").replace(/^[\s\-•*✅✔️☑️▪️·]+/, "").trim(); })
+      .filter(Boolean);
   }
   async function salvarOrdemFotos(p, fotos) {
     await DB.update("propriedades", "id=eq." + encodeURIComponent(p.id), { fotos: fotos });
@@ -3220,7 +3246,7 @@
       body.innerHTML =
         '<div class="modal-head"><div><h3 style="font-size:19px;">Fotos do imóvel</h3><p class="imv-sub">' + escapeHtml(p.titulo) + ' · ' + fotos.length + '/' + MAX_FOTOS_IMOVEL + ' — a 1ª é a capa, e elas entram nos carrosséis desse imóvel</p></div><button class="modal-close" id="modal-close">' + ICONS.close + '</button></div>' +
         '<div class="imv-fotos">' + fotos.map(function (u, i) {
-          return '<div class="imv-foto">' + imgWithFallback(u, "") +
+          return '<div class="imv-foto" data-u="' + escapeHtml(u) + '">' + imgWithFallback(u, "") + (fotosBorradas[u] ? '<span class="imv-borrada">Parece borrada</span>' : "") +
             (i === 0 ? '<span class="imv-capa">Capa</span>' : '<button type="button" class="imv-capa-btn" data-capa="' + i + '">Usar como capa</button>') +
             '<button type="button" class="imv-rm" data-rm="' + i + '" title="Remover foto">' + ICONS.close + '</button></div>';
         }).join("") +
@@ -3347,7 +3373,7 @@
           quartos: Number(document.getElementById("np-quartos").value) || 0,
           suites: Number(document.getElementById("np-suites").value) || 0,
           vagas: Number(document.getElementById("np-vagas").value) || 0,
-          diferenciais: document.getElementById("np-dif").value.split(",").map(function (x) { return x.trim(); }).filter(Boolean),
+          diferenciais: dividirDiferenciais(document.getElementById("np-dif").value),
           descricao: document.getElementById("np-desc").value.trim() || null
         };
         if ((editando.bairro || "") !== (bairro || "") || (editando.cidade || "") !== cidade) {
@@ -3490,7 +3516,7 @@
       if (!titulo) { toast("Dê um título ao imóvel."); return; }
       var bairro = document.getElementById("np-bairro").value.trim();
       var cidade = document.getElementById("np-cidade").value.trim() || "Fortaleza · CE";
-      var diferenciais = document.getElementById("np-dif").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+      var diferenciais = dividirDiferenciais(document.getElementById("np-dif").value);
       if (!diferenciais.length) diferenciais = ["Ótima localização", "Pronto para morar"];
       var payload = {
         corretor_id: state.profile.id,

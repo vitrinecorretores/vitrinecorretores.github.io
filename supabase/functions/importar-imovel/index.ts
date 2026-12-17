@@ -2,8 +2,15 @@
 // Recebe { url } de um anúncio (ou { texto }: descrição falada/escrita pelo corretor, sem link) (ZAP, VivaReal, OLX, QuintoAndar, site próprio...), lê a página,
 // pede ao claude-haiku-4-5 os dados do imóvel e devolve também as fotos (copiadas para o Storage).
 // 15/12/2026: Claude pelo Amazon Bedrock, com reserva na API da Anthropic (ia.ts).
+// 17/12/2026: o Amazon Nova 2 Lite escolhe a capa e a ordem das fotos (capa.ts). Desligar: secret NOVA_CAPA=off.
+// 17/12/2026: o Nova também sugere diferenciais vistos nas fotos (diferenciais.ts). Desligar: secret NOVA_DIFERENCIAIS=off.
+// 17/12/2026: as fotos copiadas vão para o Amazon S3 (s3.ts), servidas pelo CloudFront; se o S3 falhar, vão para o
+// Supabase Storage como antes. Desligar: secret FOTOS_S3=off.
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { chamarClaude } from "./ia.ts";
+import { ordenarFotos } from "./capa.ts";
+import { juntarDiferenciais, sugerirDiferenciais } from "./diferenciais.ts";
+import { enviarS3, s3Ligado } from "./s3.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -268,7 +275,8 @@ async function copiarFotos(db: SupabaseClient, uid: string, urls: string[], refe
   const base = Deno.env.get("SUPABASE_URL")!;
   const stamp = Date.now();
   const saida: (string | null)[] = new Array(urls.length).fill(null);
-  let cursor = 0, ok = 0;
+  let cursor = 0, ok = 0, noS3 = 0;
+  const usarS3 = s3Ligado();
   async function worker() {
     while (cursor < urls.length && ok < MAX_FOTOS) {
       const i = cursor++;
@@ -279,6 +287,10 @@ async function copiarFotos(db: SupabaseClient, uid: string, urls: string[], refe
         if (r.bytes.length < 25_000) continue; // ícones/miniaturas
         const ext = ct === "image/png" ? "png" : ct === "image/webp" ? "webp" : "jpg";
         const path = `${uid}/imoveis/importados/${stamp}-${i}.${ext}`;
+        if (usarS3) {
+          try { saida[i] = await enviarS3(`fotos/${path}`, r.bytes, ct); ok++; noS3++; continue; }
+          catch (e) { console.error("s3 falhou, usando o Supabase:", (e as Error).message.slice(0, 200)); }
+        }
         const up = await db.storage.from(BUCKET).upload(path, r.bytes, { contentType: ct, upsert: true });
         if (up.error) { console.error("upload", up.error.message); continue; }
         saida[i] = `${base}/storage/v1/object/public/${BUCKET}/${path}`;
@@ -287,6 +299,7 @@ async function copiarFotos(db: SupabaseClient, uid: string, urls: string[], refe
     }
   }
   await Promise.all([worker(), worker(), worker(), worker()]);
+  if (usarS3) console.log("fotos: s3", noS3, "de", ok);
   return saida.filter((x): x is string => !!x).slice(0, MAX_FOTOS);
 }
 
@@ -330,11 +343,14 @@ Deno.serve(async (req) => {
 
     const texto = montarTexto(html);
     if (texto.length < 200) throw new HttpError(422, MSG_BLOQUEADO);
-    const [dadosIA, fotos] = await Promise.all([
+    const [dadosIA, [fotos, difFotos]] = await Promise.all([
       extrairComIA(texto),
-      copiarFotos(db, uid, candidatasFotos(html, pagina.finalUrl), pagina.finalUrl),
+      copiarFotos(db, uid, candidatasFotos(html, pagina.finalUrl), pagina.finalUrl)
+        .then((f) => Promise.all([ordenarFotos(f), sugerirDiferenciais(f)])),
     ]);
-    return json({ ok: true, dados: limpar(dadosIA), fotos });
+    const dados = limpar(dadosIA);
+    dados.diferenciais = juntarDiferenciais(dados.diferenciais, difFotos);
+    return json({ ok: true, dados, fotos });
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
     if (!(e instanceof HttpError)) console.error(e);

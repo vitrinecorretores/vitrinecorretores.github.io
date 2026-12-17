@@ -3147,6 +3147,22 @@
       return blob && blob.size < f.size ? new File([blob], (f.name || "foto").replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : f;
     } catch (e) { return f; }
   }
+  // 17/12/2026: fotos novas de imóvel vão para o Amazon S3 (servidas pelo CloudFront). Se o S3 estiver desligado
+  // (secret FOTOS_S3=off) ou falhar, a foto sobe no Supabase como antes. As fotos antigas não mudam.
+  var S3_ENVIO = "https://vitrine-fotos-938415825188.s3.us-east-1.amazonaws.com/";
+  var s3Desligado = false;
+  async function subirFotoS3(arq, imovelId) {
+    if (s3Desligado || !imovelId) return null;
+    try {
+      var tipo = arq.type || "image/jpeg";
+      var r = await callFunction("foto-s3", { imovel_id: imovelId, tipos: [tipo] });
+      if (!r || !r.s3) { s3Desligado = true; return null; }
+      var e = r.envios && r.envios[0];
+      if (!e || String(e.put).indexOf(S3_ENVIO) !== 0 || String(e.url).indexOf(CDN_IMG + "/fotos/") !== 0) return null;
+      var res = await fetch(e.put, { method: "PUT", headers: { "Content-Type": tipo }, body: arq });
+      return res.ok ? e.url : null;
+    } catch (err) { return null; }
+  }
   // envia 1 foto com até 3 tentativas (o Storage às vezes devolve 520/502 numa foto e aceita na seguinte)
   async function subirFotoComRetry(arq, path) {
     var ultimo;
@@ -3182,7 +3198,7 @@
       try {
         var arq = await reduzirFoto(f);
         var ext = arq.type.split("/")[1].replace("jpeg", "jpg");
-        novas.push(await subirFotoComRetry(arq, state.profile.id + "/imoveis/" + p.id + "/" + lote + "-" + i + "." + ext));
+        novas.push((await subirFotoS3(arq, p.id)) || await subirFotoComRetry(arq, state.profile.id + "/imoveis/" + p.id + "/" + lote + "-" + i + "." + ext));
       } catch (e) { falhas++; }
     }
     if (novas.length) {

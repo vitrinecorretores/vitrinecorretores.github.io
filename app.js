@@ -4407,6 +4407,23 @@
       carrossel.slides = savedSlides.sort(function (a, b) { return a.ordem - b.ordem; });
       state.carrosseis.unshift(carrossel);
 
+      // legenda do Instagram escrita pela IA (Amazon Nova) a partir do anúncio e das fotos do imóvel.
+      // Fica salva no carrossel e o corretor pode editar antes de postar; se a IA estiver desligada
+      // (secret NOVA_LEGENDA=off), demorar ou falhar, segue a legenda padrão de sempre.
+      if (origem === "imovel" && carrossel.propriedade_id && !carrossel.legenda) {
+        try {
+          btn.textContent = "Escrevendo a legenda…";
+          var rl = await Promise.race([
+            callFunction("gerar-legenda", { propriedade_id: carrossel.propriedade_id }),
+            new Promise(function (ok) { setTimeout(function () { ok(null); }, 35000); })
+          ]);
+          if (rl && rl.legenda) {
+            await DB.update("carrosseis", "id=eq." + carrossel.id, { legenda: rl.legenda });
+            carrossel.legenda = rl.legenda;
+          }
+        } catch (e) { /* sem legenda da IA: fica a legenda padrão */ }
+      }
+
       // O crédito do teste grátis é debitado pelo banco no momento em que o carrossel é salvo
       // (gatilho carrosseis_debitar_teste) — "Gerar novamente" não gasta crédito. O cliente não escreve
       // em trial_usado, só busca o valor atualizado pra refletir na tela.

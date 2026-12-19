@@ -60,6 +60,8 @@ export async function renderizar(slides, opts, local = {}) {
         function slideImageUrl(s){ return isFotoReal(s.imagem_url) ? s.imagem_url : null; }
         function escapeHtml(s){ return String(s == null ? "" : s); }
         function toast(){}
+        // 19/12/2026: o desenho passou a chamar viaCdn (CDN das fotos, 16/12); aqui a foto vem direto do Supabase
+        function viaCdn(u){ return String(u || ""); }
         ${trecho}
         window.__renderVitrine = async function (slides, slug, fonte, melhorar, alto) {
           syncMarcaCor();

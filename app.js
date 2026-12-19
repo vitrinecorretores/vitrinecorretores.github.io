@@ -4988,7 +4988,7 @@
 
     var promoHtml = bfAtiva()
       ? '<div class="promo-plano" style="grid-column:1/-1;"><b>Black Friday:</b> preço travado por 12 meses, aplicado automaticamente no pagamento. Até 30/11' + (bfVagasRestantes != null ? ' · restam <b>' + bfVagasRestantes + ' vagas</b>' : ' · só os 50 primeiros') + '.</div>'
-      : '<div class="promo-plano" style="grid-column:1/-1;"><b>Preço fixo:</b> R$ 29,90/mês no plano Vitrine, sem reajuste depois do 1º mês. Teste 7 dias grátis antes de assinar.</div>';
+      : '<div class="promo-plano" style="grid-column:1/-1;"><b>Preço fixo:</b> R$ 29,90/mês no plano Vitrine, sem reajuste. Teste 7 dias grátis antes de assinar.</div>';
     document.getElementById("plan-grid").innerHTML = promoHtml +
       '<div class="toggle-period" style="grid-column:1/-1;">' +
       '<button data-period="mensal" class="' + (planPeriod === "mensal" ? "active" : "") + '">Assinatura mensal</button>' +
@@ -5022,7 +5022,7 @@
           '<button class="btn ' + (p.destaque ? "btn-primary" : "btn-2") + '" style="width:100%;justify-content:center;" data-subscribe="' + escapeHtml(p.id) + '" ' + (isCurrent ? "disabled" : "") + '>' + (isCurrent ? "Plano atual" : "Assinar " + escapeHtml(p.nome)) + '</button></div>';
       }).join("") +
       '<div class="plan-card"><h3>50+ corretores</h3><div class="plan-price mono">' + "R$ 18,90" + ' <span>/corretor</span></div>' +
-      '<ul class="plan-feats"><li>' + ICONS.check + 'Rede ou imobiliária grande</li><li>' + ICONS.check + 'Tudo do Pro para cada corretor</li><li>' + ICONS.check + 'Condição sob medida</li></ul>' +
+      '<ul class="plan-feats"><li>' + ICONS.check + 'Rede ou imobiliária grande</li><li>' + ICONS.check + 'Tudo da Vitrine para cada corretor</li><li>' + ICONS.check + 'Condição sob medida</li></ul>' +
       '<a class="btn btn-2" style="width:100%;justify-content:center;text-decoration:none;" href="mailto:' + SUPORTE_EMAIL + '?subject=' + encodeURIComponent("Plano 50+ corretores") + '">Falar com a Vitrine</a></div>' : "";
     qsa("[data-period]").forEach(function (b) { b.addEventListener("click", function () { planPeriod = b.dataset.period; renderPlano(); }); });
     // "Assinar" já abre o checkout do Stripe (antes abria uma caixa de confirmação no fim da página, fora da tela no celular)

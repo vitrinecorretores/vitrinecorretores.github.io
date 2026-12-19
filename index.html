@@ -140,7 +140,7 @@ body main.content{padding:18px 16px 50px;}
 body .topbar{padding:14px 16px; flex-wrap:wrap; gap:10px;}
 body .wizard-card{padding:16px;}
 body .steps{margin-bottom:18px;}
-body .stat-row, body .kanban, body .tpl-grid, body .dest-grid, body .plan-grid, body .form-grid, body .pick-grid, body .topic-grid{grid-template-columns:1fr;}
+body .stat-row, body .kanban, body .tpl-grid, body .dest-grid, body .plan-grid, body .form-grid, body .pick-grid, body .topic-grid{grid-template-columns:minmax(0,1fr);}
 body .slide-row{grid-template-columns:1fr;}
 body .slide-row .tagcol{flex-direction:row; align-items:center; gap:8px; margin-bottom:8px;}
 body .auth-card{padding:22px;}
@@ -256,7 +256,8 @@ body .auth-card{padding:22px;}
   .pill-publicado{background:var(--status-pub-bg); color:var(--status-pub-fg);}
 
   /* ---------- kanban ---------- */
-  .kanban{display:grid; grid-template-columns:repeat(3,1fr); gap:16px;}
+  .kanban{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px;}
+  .kanban > *, .kcol{min-width:0;}
   .kanban.single{grid-template-columns:minmax(280px,420px);}
   .kcol-head{display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--ink-muted); margin-bottom:10px;}
   .kcol-head .n{font-family:"JetBrains Mono",monospace; background:var(--surface-2); padding:1px 7px; border-radius:20px; font-size:11px;}
@@ -895,7 +896,7 @@ body .auth-card{padding:22px;}
   .loading-shell{min-height:100vh; display:flex; align-items:center; justify-content:center; color:var(--ink-muted); font-size:13px; gap:10px;}
 
   @media (max-width: 880px){
-    .stat-row, .kanban, .tpl-grid, .dest-grid{grid-template-columns:1fr 1fr;}
+    .stat-row, .kanban, .tpl-grid, .dest-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
     .sidebar{width:74px;}
     .brand-name, .brand-sub, .navitem span.label, .who-name, .who-role, .who-role-txt, .sidebar-suporte .label{display:none;}
     .navitem{justify-content:center;}

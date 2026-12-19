@@ -2991,9 +2991,11 @@
   /* ============================================================
      IMÓVEIS
   ============================================================ */
+  // área no padrão brasileiro: "232,44" (o banco guarda "232.44" e a tela mostrava ponto) e "100" no lugar de "100.00"
+  function areaBR(v) { var x = Number(v) || 0; return x.toLocaleString("pt-BR", { maximumFractionDigits: 2 }); }
   function specsLine(p) {
-    if (p.tipo === "terreno") return (p.area_m2 || 0) + " m² de área";
-    var s = (p.area_m2 || 0) + " m² · " + (p.quartos || 0) + " quarto" + (p.quartos > 1 ? "s" : "") + (p.suites ? " (" + p.suites + " suíte" + (p.suites > 1 ? "s" : "") + ")" : "");
+    if (p.tipo === "terreno") return areaBR(p.area_m2) + " m² de área";
+    var s = areaBR(p.area_m2) + " m² · " + (p.quartos || 0) + " quarto" + (p.quartos > 1 ? "s" : "") + (p.suites ? " (" + p.suites + " suíte" + (p.suites > 1 ? "s" : "") + ")" : "");
     if (p.vagas) s += " · " + p.vagas + " vaga" + (p.vagas > 1 ? "s" : "");
     return s;
   }
@@ -3007,8 +3009,8 @@
   function propCardHtml(p) {
     var fotos = fotosDe(p);
     var specs = p.tipo === "terreno"
-      ? '<span>' + ICONS.ruler + (p.area_m2 || 0) + ' m²</span>'
-      : '<span>' + ICONS.ruler + (p.area_m2 || 0) + ' m²</span><span>' + ICONS.bed + (p.quartos || 0) + ' qts</span><span>' + ICONS.car + (p.vagas || 0) + ' vg</span>';
+      ? '<span>' + ICONS.ruler + areaBR(p.area_m2) + ' m²</span>'
+      : '<span>' + ICONS.ruler + areaBR(p.area_m2) + ' m²</span><span>' + ICONS.bed + (p.quartos || 0) + ' qts</span><span>' + ICONS.car + (p.vagas || 0) + ' vg</span>';
     return '<div class="prop-card">' +
       '<div class="prop-cover' + (fotos.length ? " has-foto" : "") + '">' + (fotos.length ? imgWithFallback(fotos[0], propCoverSvg(p.tipo)) : propCoverSvg(p.tipo)) + '<span class="tag">' + escapeHtml(p.tipo) + '</span>' + (fotos.length ? '<span class="prop-nfotos">' + fotos.length + ' foto' + (fotos.length > 1 ? "s" : "") + '</span>' : "") + '</div>' +
       '<div class="prop-body">' +
@@ -3234,6 +3236,14 @@
       .map(function (x) { return x.replace(/\u0000/g, ",").replace(/^[\s\-•*✅✔️☑️▪️·]+/, "").trim(); })
       .filter(Boolean);
   }
+  // cadastros feitos antes de 17/12 têm números partidos em dois itens ("334" e "50 m²"): emenda de volta ("334,50 m²")
+  function emendarDecimais(lista) {
+    var l = (Array.isArray(lista) ? lista : []).map(function (x) { return String(x).trim(); }).filter(Boolean);
+    for (var i = l.length - 1; i > 0; i--) {
+      if (/\d$/.test(l[i - 1]) && /^\d{1,2}(?!\d)(?![ ]*(quartos?|su[ií]tes?|vagas?|banheiros?|andares?)\b)/i.test(l[i])) { l[i - 1] += "," + l[i]; l.splice(i, 1); }
+    }
+    return l;
+  }
   async function salvarOrdemFotos(p, fotos) {
     await DB.update("propriedades", "id=eq." + encodeURIComponent(p.id), { fotos: fotos });
     p.fotos = fotos;
@@ -3358,7 +3368,7 @@
       pv("np-tipo", editando.tipo); pv("np-finalidade", editando.finalidade); precoNoCampo(editando.preco);
       pv("np-m2", editando.area_m2 || ""); pv("np-quartos", editando.quartos || 0); pv("np-vagas", editando.vagas || 0);
       pv("np-suites", editando.suites || 0); pv("np-desc", editando.descricao || "");
-      document.getElementById("np-dif").value = (Array.isArray(editando.diferenciais) ? editando.diferenciais : []).join(", ");
+      document.getElementById("np-dif").value = emendarDecimais(editando.diferenciais).join(", ");
       document.getElementById("np-save").addEventListener("click", async function () {
         var titulo = document.getElementById("np-titulo").value.trim();
         if (!titulo) { toast("Dê um título ao imóvel."); return; }
@@ -3517,7 +3527,6 @@
       var bairro = document.getElementById("np-bairro").value.trim();
       var cidade = document.getElementById("np-cidade").value.trim() || "Fortaleza · CE";
       var diferenciais = dividirDiferenciais(document.getElementById("np-dif").value);
-      if (!diferenciais.length) diferenciais = ["Ótima localização", "Pronto para morar"];
       var payload = {
         corretor_id: state.profile.id,
         tipo: document.getElementById("np-tipo").value,
@@ -4028,7 +4037,7 @@
         '<div class="cat">' + escapeHtml(p.bairro || "") + ' · ' + escapeHtml(p.cidade || "") + '</div>' +
         '<h4>' + escapeHtml(p.titulo) + '</h4>' +
         '<div class="spotlight-label">Diferenciais pra puxar no seu direcionamento:</div>' +
-        '<ul class="spotlight-ideas">' + (p.diferenciais || []).map(function (d) { return '<li>' + escapeHtml(d) + '</li>'; }).join("") + '</ul>' +
+        '<ul class="spotlight-ideas">' + emendarDecimais(p.diferenciais).map(function (d) { return '<li>' + escapeHtml(d) + '</li>'; }).join("") + '</ul>' +
         '</div></div>';
     }
     return '<div class="subject-spotlight"><div class="art">' + customCoverSvg() + '</div><div>' +

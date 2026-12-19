@@ -23,7 +23,19 @@
     return arr.map(function (f) { return typeof f === "string" ? f : (f && f.url) || ""; })
       .filter(function (u) { return /^https:\/\//.test(u); });
   }
-  function listaDe(v) { return Array.isArray(v) ? v.map(function (x) { return String(x).trim(); }).filter(Boolean) : []; }
+  // diferenciais: cadastros antigos foram quebrados na vírgula dos números ("334" + "50 m²"); aqui eles são
+  // emendados de volta ("334,50 m²") para a página nunca mostrar um número errado
+  function listaDe(v) {
+    var l = Array.isArray(v) ? v.map(function (x) { return String(x).trim(); }).filter(Boolean) : [];
+    for (var i = l.length - 1; i > 0; i--) {
+      if (/\d$/.test(l[i - 1]) && /^\d{1,2}(?!\d)(?![ ]*(quartos?|su[ií]tes?|vagas?|banheiros?|andares?)\b)/i.test(l[i])) { l[i - 1] += "," + l[i]; l.splice(i, 1); }
+    }
+    return l;
+  }
+  // item curto vai na lista de destaques; texto longo (com quebra de linha) é descrição e vira parágrafo
+  function ehCurto(d) { return d.indexOf("\n") < 0 && d.length <= 90; }
+  function juntarE(l) { return l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : l.join(""); }
+  function areaBR(v) { return (Number(v) || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 }); }
   function foneWa(t) {
     var d = String(t || "").replace(/\D/g, "");
     if (!d) return "";
@@ -48,10 +60,12 @@
       if (p.banheiros) ambs.push(plural(p.banheiros, "banheiro", "banheiros"));
       if (p.vagas) ambs.push(plural(p.vagas, "vaga de garagem", "vagas de garagem"));
     }
-    if (p.area_m2) ambs.unshift(Number(p.area_m2) + " m²");
-    if (ambs.length) partes.push("São " + ambs.join(", ").replace(/, ([^,]*)$/, " e $1") + ".");
+    if (p.area_m2) ambs.unshift(areaBR(p.area_m2) + " m²");
+    if (ambs.length) partes.push("São " + juntarE(ambs) + ".");
     var difs = listaDe(p.diferenciais);
-    if (difs.length) partes.push("Destaques: " + difs.join(", ").replace(/, ([^,]*)$/, " e $1") + ".");
+    var curtos = difs.filter(ehCurto), longos = difs.filter(function (d) { return !ehCurto(d); });
+    if (curtos.length) partes.push("Destaques: " + juntarE(curtos) + ".");
+    longos.forEach(function (d) { partes.push(d); });
     partes.push("Fale com o corretor pelo WhatsApp para agendar uma visita e receber mais informações.");
     return partes.join("\n\n");
   }
@@ -157,7 +171,7 @@
     $("preco-lb").textContent = aluguel ? "Aluguel mensal" : "Valor de venda";
     $("preco").textContent = p.preco ? brl(p.preco) + (aluguel ? "/mês" : "") : "Consulte o valor";
 
-    if (p.area_m2) spec("area", Number(p.area_m2) + " m²", "Área");
+    if (p.area_m2) spec("area", areaBR(p.area_m2) + " m²", "Área");
     if (p.tipo !== "terreno") {
       if (p.quartos) spec("quarto", p.quartos, p.quartos === 1 ? "Quarto" : "Quartos");
       if (p.suites) spec("suite", p.suites, p.suites === 1 ? "Suíte" : "Suítes");
@@ -173,9 +187,10 @@
       $("mais").onclick = function () { $("desc").classList.remove("curta"); $("mais").hidden = true; };
     }
 
-    var difs = listaDe(p.diferenciais);
+    // sem descrição escrita, os textos longos já foram para "Sobre o imóvel": a lista mostra só os itens curtos
+    var difs = listaDe(p.diferenciais).filter(function (d) { return String(p.descricao || "").trim() ? true : ehCurto(d); });
     if (difs.length) {
-      difs.forEach(function (d) { var li = document.createElement("li"); li.textContent = d; $("difs").appendChild(li); });
+      difs.forEach(function (d) { var li = document.createElement("li"); li.textContent = d; li.style.whiteSpace = "pre-line"; $("difs").appendChild(li); });
       $("sec-dif").hidden = false;
     }
     var nome = p.corretor_nome || "Corretor";

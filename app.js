@@ -2235,6 +2235,8 @@
       } catch (err) {
         var msg = err.message || "";
         if (/weak|password should|characters|pwned|leaked/i.test(msg)) msg = "Sua senha precisa ter pelo menos 8 caracteres, com letra maiúscula, letra minúscula e número.";
+        // trava de cadastro repetido: o banco recusa um celular que já tem conta (o Supabase só devolve "Database error saving new user")
+        else if (authMode === "signup" && /database error saving new user|CELULAR_EM_USO/i.test(msg)) msg = "Esse celular já tem uma conta na Vitrine. Entre com o e-mail que você usou no primeiro cadastro (dá para trocar a senha em \"Esqueci minha senha\") ou fale com a gente no WhatsApp.";
         renderAuthView(msg || "Não foi possível continuar. Tente de novo.");
       } finally {
         btn.disabled = false;
@@ -2556,6 +2558,17 @@
       : "Oi" + (nome ? ", " + nome : "") + "! Aqui é o Evandro, da Vitrine. Passando pra saber como está sendo usar a plataforma e se posso te ajudar em alguma coisa.";
     return '<a class="adm-wa" target="_blank" rel="noopener" href="https://wa.me/' + tel + '?text=' + encodeURIComponent(txt) + '">💬 Chamar no WhatsApp</a>';
   }
+  function tipoCadastro(c) {
+    if (c.tipo_conta === "imobiliaria") return "<b>🏢 Imobiliária</b>";
+    if (c.tipo_conta === "pessoal") return "<b>👤 Pessoal</b>";
+    return "não informado (cadastro antigo)";
+  }
+  function avisoRepetido(c) {
+    if (!c.parecidos || !c.parecidos.length) return "";
+    return '<div class="sub" style="color:#ffb86b;margin-top:4px;">⚠️ Pode ser a mesma pessoa de: ' + c.parecidos.map(function (x) {
+      return escapeHtml(x.email) + " (" + (x.motivo === "celular" ? "mesmo celular" : "nome parecido") + ")";
+    }).join(", ") + '</div>';
+  }
   function desenharTabelaAdmin() {
     var linhas = contasFiltradas();
     var pill = function (c) {
@@ -2566,10 +2579,11 @@
     document.getElementById("admin-tabela").innerHTML =
       '<thead><tr><th>Corretor</th><th>Contato</th><th>Plano</th><th>Uso</th><th>Instagram</th><th>Cadastro</th><th>Último acesso</th></tr></thead><tbody>' +
       (linhas.length ? linhas.map(function (c) {
-        return '<tr><td><b>' + escapeHtml(c.nome || "—") + '</b><div class="sub">' + escapeHtml(c.cidade || "") + (c.creci ? " · CRECI " + escapeHtml(c.creci) : "") + '</div></td>' +
+        return '<tr><td><b>' + escapeHtml(c.nome || "—") + '</b><div class="sub">' + escapeHtml(c.cidade || "") + (c.creci ? " · CRECI " + escapeHtml(c.creci) : "") + '</div>' + avisoRepetido(c) + '</td>' +
           '<td>' + escapeHtml(c.email) + (c.email_confirmado ? "" : ' <span class="sub">(e-mail não confirmado)</span>') + '<div class="sub">' + escapeHtml(c.telefone || "") + '</div>' + linkBoasVindas(c) + '</td>' +
           '<td>' + pill(c) + (c.fim && c.status === "ativa" ? '<div class="sub">renova ' + fmtDate(c.fim) + '</div>' : "") +
-          '<div style="margin-top:6px;"><button type="button" class="adm-wa adm-equipe" data-adm-equipe="' + escapeHtml(c.email || "") + '" style="background:none;border:0;cursor:pointer;padding:0;">🏢 Liberar teste de equipe</button></div></td>' +
+          '<div class="sub" style="margin-top:6px;">Cadastro: ' + tipoCadastro(c) + '</div>' +
+          (c.tipo_conta === "imobiliaria" ? '<div style="margin-top:6px;"><button type="button" class="adm-wa adm-equipe" data-adm-equipe="' + escapeHtml(c.email || "") + '" style="background:none;border:0;cursor:pointer;padding:0;">🏢 Liberar teste de equipe</button></div>' : "") + '</td>' +
           '<td>' + c.carrosseis + ' carrossel' + (c.carrosseis === 1 ? "" : "éis") + '<div class="sub">' + c.publicados + ' publicado' + (c.publicados === 1 ? "" : "s") + (c.status === "trial" ? " · teste " + c.trial_usado + "/" + c.trial_limite : "") + '</div></td>' +
           '<td>' + (c.instagram ? escapeHtml(c.instagram) : '<span class="sub">não conectado</span>') + '</td>' +
           '<td>' + fmtDate(c.cadastrado_em) + '</td>' +
@@ -2592,7 +2606,7 @@
     finally { b.disabled = false; }
   });
   function baixarCsvAdmin() {
-    var cols = ["nome", "email", "telefone", "cidade", "creci", "status", "plano", "periodo", "carrosseis", "publicados", "instagram", "cadastrado_em", "ultimo_login"];
+    var cols = ["nome", "email", "telefone", "cidade", "creci", "tipo_conta", "status", "plano", "periodo", "carrosseis", "publicados", "instagram", "cadastrado_em", "ultimo_login"];
     var esc = function (v) { v = v == null ? "" : String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
     var csv = [cols.join(";")].concat(contasFiltradas().map(function (c) { return cols.map(function (k) { return esc(c[k]); }).join(";"); })).join("\r\n");
     var a = document.createElement("a");
@@ -5357,6 +5371,34 @@
     }
   }, true);
 
+  // conta sem celular (entrou pelo Google ou é de antes do celular ser obrigatório): pede o WhatsApp antes de abrir a Vitrine.
+  // O banco (completar_cadastro) recusa um celular que já tem outra conta: é a trava contra o mesmo corretor com vários e-mails.
+  function precisaCompletarCadastro() {
+    var p = state.profile; if (!p) return false;
+    if (ehAdmin() || p.conta_teste) return false;
+    return !foneValido(p.telefone);
+  }
+  function renderCompletarCadastro(errorMsg) {
+    var view = document.getElementById("auth-view");
+    var nome = String((state.profile && state.profile.nome) || "").split(" ")[0];
+    view.innerHTML = authCasca(
+      '<h2 class="auth-titulo">Falta só o seu WhatsApp' + (nome ? ", " + escapeHtml(nome) : "") + '</h2>' +
+      '<p class="auth-sub">É por ele que a gente te ajuda, e é para ele que vão os botões de contato das páginas dos seus imóveis.</p>' +
+      (errorMsg ? '<div class="auth-error">' + escapeHtml(errorMsg) + "</div>" : "") +
+      '<form id="cc-form"><label class="auth-field">Celular (WhatsApp)<input type="tel" id="cc-tel" autocomplete="tel" inputmode="tel" placeholder="(85) 99999-9999" required></label>' +
+      '<button type="submit" class="btn btn-primary auth-submit" id="cc-btn">Continuar</button></form>' +
+      '<div style="text-align:center;margin-top:12px;"><button type="button" class="auth-link" id="cc-sair">Sair e entrar com outra conta</button></div>');
+    var inp = qs("#cc-tel", view); mascaraFone(inp); setTimeout(function () { inp.focus(); }, 50);
+    qs("#cc-sair", view).onclick = async function () { await Auth.signOut(); state.profile = null; authMode = "login"; renderAuthView(); };
+    qs("#cc-form", view).onsubmit = async function (e) {
+      e.preventDefault();
+      if (!foneValido(inp.value)) { renderCompletarCadastro("Informe um celular válido com DDD, ex.: (85) 99999-9999."); return; }
+      var btn = qs("#cc-btn", view); btn.disabled = true; btn.innerHTML = '<div class="spin"></div> Salvando…';
+      try { await rpc("completar_cadastro", { p_telefone: foneDigitos(inp.value) }); await bootApp(); }
+      catch (err) { renderCompletarCadastro((err && err.message) || "Não consegui salvar agora. Tente de novo."); }
+    };
+  }
+
   async function bootApp() {
     document.getElementById("landing-view").hidden = true;
     var loading = document.getElementById("loading-shell");
@@ -5399,6 +5441,7 @@
       var profiles = await DB.select("profiles", "select=*&id=eq." + uid);
       if (!profiles || !profiles.length) throw new Error("perfil não encontrado");
       state.profile = profiles[0];
+      if (precisaCompletarCadastro()) { loading.hidden = true; authView.hidden = false; renderCompletarCadastro(); return; }
       syncMarcaCor();
 
       await loadAllData();

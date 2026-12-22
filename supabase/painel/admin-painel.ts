@@ -1,5 +1,5 @@
 // admin-painel — lista as contas da Vitrine para o DONO da plataforma.
-// POST (logado) {} → { resumo, alertas, contas: [...] } · { acao: "alertas" } → { alertas } · { acao: "resolver_alertas" }
+// POST (logado) {} → { resumo, alertas, contas: [...] } (cada conta traz tipo_conta: imobiliaria | pessoal | null e parecidos: possíveis cadastros repetidos) · { acao: "alertas" } → { alertas } · { acao: "resolver_alertas" }
 // Segurança: valida o login (JWT) e só responde se o usuário estiver em ADMIN_IDS. Qualquer outro recebe 403.
 // Os dados vêm com service role (ignora RLS), por isso a checagem de admin aqui no servidor é obrigatória.
 // Configuração no painel: "Verify JWT with legacy secret" DESLIGADO (o login é validado no código, como nas outras funções).
@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
       if (data.users.length < 1000) break;
     }
     const [{ data: perfis }, { data: assin }, { data: planos }, { data: cars }, { data: igs }] = await Promise.all([
-      db.from("profiles").select("id, nome, telefone, creci, cidade, trial_usado, trial_limite"),
+      db.from("profiles").select("id, nome, telefone, creci, cidade, trial_usado, trial_limite, tipo_conta, conta_teste"),
       db.from("assinaturas").select("corretor_id, status, periodo, plano_id, data_fim, created_at, stripe_subscription_id").order("created_at", { ascending: false }),
       db.from("planos").select("id, nome, preco_mensal, preco_anual"),
       db.from("carrosseis").select("corretor_id, status"),
@@ -65,6 +65,35 @@ Deno.serve(async (req) => {
     const assinDe = porId(assin, "corretor_id");
     const carsDe = porId(cars, "corretor_id");
     const igDe = porId((igs ?? []).filter((i) => i.status === "ativo"), "corretor_id");
+
+    // possível cadastro repetido (mesmo corretor com outro e-mail): mesmo celular (DDD + 8 últimos dígitos) ou mesmo nome e sobrenome
+    const foneChave = (t?: string | null) => {
+      let d = String(t ?? "").replace(/\D/g, "");
+      if (d.length >= 12 && d.startsWith("55")) d = d.slice(2);
+      return d.length >= 10 ? d.slice(0, 2) + d.slice(-8) : "";
+    };
+    const nomeChave = (n?: string | null) => {
+      const w = String(n ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ")
+        .split(/\s+/).filter((x) => x.length > 1 && !["de", "da", "do", "das", "dos", "e"].includes(x));
+      return w.length >= 2 ? w[0] + " " + w[1] : "";
+    };
+    const emailDe = new Map(users.map((usr) => [usr.id, usr.email ?? ""]));
+    const grupos = new Map<string, string[]>();
+    for (const p of perfis ?? []) {
+      if (p.conta_teste) continue;
+      for (const k of ["celular:" + foneChave(p.telefone), "nome:" + nomeChave(p.nome)]) {
+        if (k.endsWith(":")) continue;
+        grupos.set(k, [...(grupos.get(k) ?? []), p.id]);
+      }
+    }
+    const parecidosDe = (id: string) => {
+      const out: { email: string; motivo: string }[] = [];
+      for (const [k, ids] of grupos) {
+        if (ids.length < 2 || !ids.includes(id)) continue;
+        for (const outro of ids) if (outro !== id && !out.some((o) => o.email === emailDe.get(outro))) out.push({ email: emailDe.get(outro) ?? "", motivo: k.split(":")[0] });
+      }
+      return out;
+    };
 
     let ativos = 0, trials = 0, receitaMensal = 0;
     const contas = users.map((usr) => {
@@ -84,6 +113,8 @@ Deno.serve(async (req) => {
         telefone: p?.telefone ?? "",
         cidade: p?.cidade ?? "",
         creci: p?.creci ?? "",
+        tipo_conta: p?.tipo_conta ?? null,
+        parecidos: parecidosDe(usr.id),
         cadastrado_em: usr.created_at,
         ultimo_login: usr.last_sign_in_at ?? null,
         email_confirmado: !!usr.email_confirmed_at,

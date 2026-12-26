@@ -2131,8 +2131,8 @@
       if (r === true || ultima) localStorage.removeItem("vitrine-google-imob");
     } catch (e) { }
   }
-  /* ---- 26/12/2026: conferência do cadastro e código por SMS (função sms-cadastro) ----
-     "checar" dá a mensagem certa (e-mail temporário, celular inválido ou repetido) e diz se o SMS está ligado.
+  /* ---- 26/12/2026: conferência do cadastro e do celular, por WhatsApp ou SMS (função sms-cadastro) ----
+     "checar" dá a mensagem certa (e-mail temporário, celular inválido ou repetido) e diz se a confirmação está ligada e por onde.
      Se essa conferência falhar por internet, o cadastro segue como antes: quem decide é sempre o banco. */
   function smsFuncao(dados) { return callFunction("sms-cadastro", dados); }
   async function checarCadastro(email, tel) {
@@ -2140,6 +2140,57 @@
     catch (e) { return /conexão/.test(e.message || "") ? { ok: false, error: e.message } : { ok: true, exigir: false }; }
   }
   // tela do código: aoConfirmar(comprovante) segue o cadastro; aoVoltar() volta para corrigir o celular
+  /* WhatsApp (grátis): a pessoa manda o código do WhatsApp dela para o da Vitrine e esta tela segue sozinha quando ele chega.
+     O "pedido" fica só neste aparelho e vira o comprovante do cadastro; quem confere o número é o servidor, pelo aviso da Meta. */
+  async function pedirCodigoZap(op) {
+    var view = document.getElementById("auth-view"), relogio = null, ocupado = false, fim = false, abriu = false;
+    var fone = op.tel.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3"), p;
+    function parar() { fim = true; clearInterval(relogio); document.removeEventListener("visibilitychange", conferir); }
+    async function iniciar() {
+      try { return await smsFuncao({ acao: "iniciar", email: op.email, telefone: op.tel, logado: !!op.logado }); } catch (e) { return { error: e.message }; }
+    }
+    function aviso(txt, erro) {
+      var a = qs("#zap-aviso", view); if (!a) return;
+      a.className = erro ? "auth-error" : "auth-note"; a.textContent = txt;
+    }
+    async function conferir() {
+      if (fim || ocupado || document.hidden) return;
+      if (!qs("#zap-aviso", view)) { parar(); return; }
+      ocupado = true;
+      var r; try { r = await smsFuncao({ acao: "situacao", pedido: p.pedido }); } catch (e) { r = {}; }
+      ocupado = false;
+      if (fim) return;
+      if (r.estado === "ok") { parar(); aviso("Celular confirmado. Continuando…"); await op.aoConfirmar(p.pedido); }
+      else if (r.estado === "outro_numero") aviso("A mensagem veio de outro número. Mande pelo WhatsApp do número " + fone + " ou toque em Corrigir o celular.", true);
+      else if (r.estado === "numero_escondido") aviso("Seu WhatsApp está escondendo o seu número, e por isso não conseguimos confirmar. Fale com a gente no WhatsApp (85) 99151-7218.", true);
+      else if (r.estado === "expirado") { parar(); aviso("Esse código venceu. Toque em Gerar outro código.", true); }
+      else if (abriu) aviso("Esperando a sua mensagem chegar. Costuma levar alguns segundos.");
+    }
+    function tela() {
+      fim = false; abriu = false;
+      var link = "https://wa.me/" + p.numero + "?text=" + encodeURIComponent("Olá! Quero confirmar meu celular na Vitrine. Meu código é " + p.codigo);
+      view.innerHTML = authCasca(
+        '<h2 class="auth-titulo">Confirme seu celular pelo WhatsApp</h2>' +
+        '<p class="auth-sub">Toque no botão e envie a mensagem pronta pelo WhatsApp do número <b>' + escapeHtml(fone) + '</b>. Depois volte para esta tela, que ela continua sozinha.</p>' +
+        '<div id="zap-aviso" class="auth-note" role="status" aria-live="polite">Seu código é ' + escapeHtml(p.codigo) + '. Ele já vai na mensagem e vale 20 minutos.</div>' +
+        '<a class="btn btn-primary auth-submit" id="zap-abrir" target="_blank" rel="noopener noreferrer" href="' + escapeHtml(link) + '" style="text-decoration:none;">Abrir o WhatsApp e enviar</a>' +
+        '<div style="text-align:center;margin-top:12px;"><button type="button" class="auth-link" id="zap-denovo">Gerar outro código</button></div>' +
+        '<div style="text-align:center;margin-top:8px;"><button type="button" class="auth-link" id="zap-voltar">Corrigir o celular</button></div>');
+      qs("#zap-abrir", view).addEventListener("click", function () { abriu = true; });
+      qs("#zap-voltar", view).onclick = function () { parar(); op.aoVoltar(); };
+      qs("#zap-denovo", view).onclick = async function () {
+        var b = this; b.disabled = true; parar(); var r = await iniciar();
+        if (r.ok) { p = r; tela(); } else { b.disabled = false; aviso(r.error || "Não consegui gerar outro código agora. Tente de novo.", true); }
+      };
+      clearInterval(relogio); relogio = setInterval(conferir, 3000);
+      document.addEventListener("visibilitychange", conferir);   // quem volta do WhatsApp é conferido na hora
+    }
+    p = await iniciar();
+    if (!p.ok) { op.aoVoltar(p.error || "Não conseguimos gerar o código agora. Tente de novo."); return; }
+    tela();
+  }
+  // escolhe o caminho que está ligado no servidor
+  function pedirCodigo(op) { return op.canal === "whatsapp" ? pedirCodigoZap(op) : pedirCodigoSms(op); }
   async function pedirCodigoSms(op) {
     var view = document.getElementById("auth-view"), espera = null;
     async function enviar() {
@@ -2338,7 +2389,7 @@
           var comprovante = null;
           if (conf.exigir) {
             comprovante = await new Promise(function (seguir, parar) {
-              pedirCodigoSms({ email: email, tel: tel, aoConfirmar: seguir, aoVoltar: function (m) { parar(Object.assign(new Error(m || ""), { voltar: true })); } });
+              pedirCodigo({ canal: conf.canal, email: email, tel: tel, aoConfirmar: seguir, aoVoltar: function (m) { parar(Object.assign(new Error(m || ""), { voltar: true })); } });
             });
           }
           var data = await Auth.signUp(email, pass, nome || email.split("@")[0], tel, imob ? "imobiliaria" : null, comprovante);
@@ -5562,7 +5613,8 @@
       catch (err) {
         // conta nova com o SMS ligado: o banco pede o código antes de aceitar o celular
         if (/código que enviamos por SMS/.test((err && err.message) || "")) {
-          await pedirCodigoSms({ email: (state.profile && state.profile.email) || "", tel: tel, logado: true,
+          var via = await checarCadastro((state.profile && state.profile.email) || "", tel);   // só para saber se é WhatsApp ou SMS
+          await pedirCodigo({ canal: via.canal, email: (state.profile && state.profile.email) || "", tel: tel, logado: true,
             aoVoltar: function (m) { renderCompletarCadastro(m); },
             aoConfirmar: async function (comp) {
               try { await rpc("completar_cadastro", { p_telefone: tel, p_comprovante: comp }); await tentarTesteEquipe(true); await bootApp(); }

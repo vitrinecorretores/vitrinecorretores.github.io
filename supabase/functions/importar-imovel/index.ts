@@ -50,12 +50,14 @@ function ipv4Privado(ip: string): boolean {
     (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
 }
 function ipv6Privado(ip: string): boolean {
-  const x = ip.toLowerCase();
-  if (x === "::" || x === "::1") return true;
-  if (x.startsWith("fc") || x.startsWith("fd") || x.startsWith("fe8") || x.startsWith("fe9") || x.startsWith("fea") || x.startsWith("feb")) return true;
-  const m = x.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (m) return ipv4Privado(m[1]);
-  return false;
+  let x: string;
+  try { x = new URL(`http://[${ip}]`).hostname.slice(1, -1).toLowerCase(); } catch { return true; }
+  if (x === "::" || x === "::1" || /^(f[cd]|fe[89a-f]|ff)/.test(x)) return true;
+  // IPv4 dentro de IPv6: forma mapeada, NAT64 e 6to4
+  const m = x.match(/^(?:::ffff:|::ffff:0:|64:ff9b::|::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/) || x.match(/^2002:([0-9a-f]{1,4}):([0-9a-f]{1,4}):/);
+  if (!m) return false;
+  const h = parseInt(m[1], 16), l = parseInt(m[2], 16);
+  return ipv4Privado([h >> 8, h & 255, l >> 8, l & 255].join("."));
 }
 async function hostSeguro(u: URL): Promise<void> {
   if (u.protocol !== "http:" && u.protocol !== "https:") throw new HttpError(400, "Use um link http ou https.");

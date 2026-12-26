@@ -506,7 +506,7 @@
   function aplicarBlackFridayLanding() {
     if (!bfAtiva()) return;
     var bar = document.querySelector(".promo-bar");
-    if (bar) bar.innerHTML = '<span class="promo-tag">Black Friday</span><span><b>Vitrine por R$ 29,90/mês</b>, travado por 12 meses · só os 50 primeiros, até 30/11</span><button class="promo-btn" data-cta="signup">Garantir minha vaga →</button>';
+    if (bar) bar.innerHTML = '<span class="promo-tag">Black Friday</span><span><b>Vitrine por R$ 29,90/mês</b>, travado por 12 meses · só os 50 primeiros, até 30/11</span><a class="promo-btn" href="#teste" data-cta="signup">Garantir minha vaga →</a>';
     var hero = document.querySelector(".lp-hero-promo");
     if (hero) hero.innerHTML = '<span>Black Friday: de <s>R$ 97</s> por <b>R$ 29,90/mês</b> por 12 meses · vagas limitadas</span>';
     qsa('#landing-view [data-plan-period="monthly"] small').forEach(function (el) { el.textContent = "R$ 29,90/mês no cartão"; });
@@ -3174,7 +3174,13 @@
       catch (e) { toast("Erro ao salvar: " + e.message); b.disabled = false; }
     };
   }
-  function linkPaginaImovel(id) { return new URL("/i/" + encodeURIComponent(id), window.location.href).toString(); }
+  // a prévia /i/<id> é gerada a cada 10 minutos; antes disso, o link vai direto para a página do imóvel (sem passar por "não encontrada")
+  var previasProntas = null;
+  function carregarPreviasProntas() { fetch("/i/estado.json", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { if (d) previasProntas = d; }).catch(function () { }); }
+  function linkPaginaImovel(id) {
+    var pronta = !previasProntas || Object.prototype.hasOwnProperty.call(previasProntas, id);
+    return new URL(pronta ? "/i/" + encodeURIComponent(id) : "/imovel.html?id=" + encodeURIComponent(id), window.location.href).toString();
+  }
   // contadores de visitas/cliques da página pública (RLS: só o dono lê)
   async function carregarEstatsImoveis() {
     if (!state.propriedades.length) return;
@@ -3214,6 +3220,7 @@
       });
     });
     carregarEstatsImoveis();
+    carregarPreviasProntas();
     qsa("[data-prop-del]").forEach(function (b) {
       b.addEventListener("click", async function () {
         var p = findProp(b.dataset.propDel); if (!p) return;
@@ -5411,16 +5418,19 @@
     qsa("#landing-view [data-plan-period]").forEach(function (btn) {
       var on = btn.dataset.planPeriod === landingPlanPeriod;
       btn.classList.toggle("on", on);
-      btn.setAttribute("aria-selected", on ? "true" : "false");
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
     });
   }
-  function showLanding() {
+  // semRolar: na abertura do site, respeita a âncora do link (#planos, #duvidas)
+  function showLanding(semRolar) {
     document.getElementById("auth-view").hidden = true;
     document.getElementById("landing-view").hidden = false;
     if (!landingWired) {
       landingWired = true;
       qsa("#landing-view [data-cta]").forEach(function (b) {
-        b.addEventListener("click", function () {
+        b.addEventListener("click", function (e) {
+          if (e.ctrlKey || e.metaKey || e.shiftKey) return;   // abrir em outra aba continua valendo
+          e.preventDefault();
           openAuth(b.dataset.cta, { planName: b.dataset.planName || "" });
         });
       });
@@ -5432,6 +5442,7 @@
       });
     }
     renderLandingPlanPeriod();
+    if (semRolar === true) return;
     window.scrollTo(0, 0); document.body.scrollTop = 0; document.documentElement.scrollTop = 0;
   }
   function openAuth(mode, opts) {
@@ -5497,7 +5508,14 @@
     };
   }
 
+  // links #teste e #entrar também funcionam com a página já aberta
+  window.addEventListener("hashchange", function () {
+    if (document.getElementById("landing-view").hidden) return;
+    if (/entrar|login/.test(location.hash)) openAuth("login");
+    else if (/teste|cadastro/.test(location.hash)) openAuth("signup");
+  });
   async function bootApp() {
+    document.documentElement.classList.remove("vai-app");   // a partir daqui quem manda nas telas é o app (ver inicio.js)
     document.getElementById("landing-view").hidden = true;
     var loading = document.getElementById("loading-shell");
     var authView = document.getElementById("auth-view");
@@ -5527,7 +5545,7 @@
       if (temConvite) { openAuth("signup"); toast("Você foi convidado para a equipe de uma imobiliária na Vitrine. Crie sua conta (ou entre) com o e-mail do convite."); }
       else if (/entrar|login/.test(location.hash)) openAuth("login");
       else if (/teste|cadastro/.test(location.hash)) openAuth("signup");
-      else showLanding();
+      else showLanding(true);
       return;
     }
     try {

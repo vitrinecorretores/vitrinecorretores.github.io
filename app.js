@@ -4892,9 +4892,9 @@
   }
 
   /* ---------- Minha marca (kit da marca): logo, cor, nome e CRECI ---------- */
-  // serviço pago de logo feito por designer (pedido vai direto pro WhatsApp do dono da Vitrine)
+  // serviço pago de logo feito por designer (pedido vai direto pro WhatsApp da Vitrine)
   var PRECO_LOGO_PRO = "99,90";
-  var WHATS_LOGO_PRO = "5585981665189";
+  var WHATS_LOGO_PRO = "5585991517218";
 
   // criador de logo grátis: tudo no navegador (canvas), sem IA e sem custo
   function desenharLogo(estilo, nome, sub, cor) {

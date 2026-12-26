@@ -15,14 +15,17 @@
   // 04/12/2026: Meta aprovou instagram_business_basic + content_publish e o app está publicado — publicação automática liberada
   var IG_API_LIBERADA = true;
   var GOOGLE_CLIENT_ID = "808533432764-ptcigd0vdfrl02v49qvm94iii44gvorn.apps.googleusercontent.com";
-  /* Verificação antirrobô (Cloudflare Turnstile): desligada enquanto a chave estiver vazia. Para ligar: 1) pôr aqui a chave
-     pública do site e publicar; 2) só depois ligar o captcha no painel do Supabase com a chave secreta. A ordem importa. */
-  var CHAVE_ANTIRROBO = "", antirroboPromessa = null;
+  /* Verificação antirrobô (Cloudflare Turnstile). Aqui fica só a chave pública do site; a secreta fica no painel do Supabase
+     (Authentication, proteção contra robôs), que é quem recusa entrada, cadastro e senha nova sem o código.
+     Para desligar: primeiro o Supabase, depois esvaziar esta chave. Conferir num aparelho: abrir o site com ?antirrobo=teste */
+  var CHAVE_ANTIRROBO = "0x4AAAAAAHDA7Z_a9uAm-QAD", antirroboPromessa = null;
   function carregarAntirrobo() {
     if (window.turnstile) return Promise.resolve();
     return antirroboPromessa = antirroboPromessa || new Promise(function (ok, falha) {
       var sc = document.createElement("script"); sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; sc.async = true;
-      sc.onload = ok; sc.onerror = function () { antirroboPromessa = null; falha(new Error("Não consegui abrir a verificação de segurança. Confira sua internet e tente de novo.")); }; document.head.appendChild(sc);
+      sc.onload = ok; sc.onerror = function () { antirroboPromessa = null; falha(new Error("script")); };
+      setTimeout(function () { if (!window.turnstile) { antirroboPromessa = null; falha(new Error("lento")); } }, 12000);
+      document.head.appendChild(sc);
     });
   }
   // devolve um código de uso único; a caixinha só aparece se a Cloudflare precisar de um toque da pessoa
@@ -30,14 +33,28 @@
     await carregarAntirrobo();
     var box = document.createElement("div"); box.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999";
     document.body.appendChild(box);
+    var id = null;
     try {
       return await new Promise(function (ok, falha) {
-        var erro = function () { falha(new Error("A verificação de segurança não terminou. Tente de novo.")); };
-        setTimeout(erro, 90000);
-        turnstile.render(box, { sitekey: CHAVE_ANTIRROBO, language: "pt-br", appearance: "interaction-only", callback: ok, "error-callback": erro, "timeout-callback": erro });
+        var erro = function (c) { falha(new Error(String(c || "tempo"))); return true; }, relogio = setTimeout(erro, 15000);
+        id = turnstile.render(box, {
+          sitekey: CHAVE_ANTIRROBO, language: "pt-br", appearance: "interaction-only", retry: "never", callback: ok, "error-callback": erro, "timeout-callback": erro, "unsupported-callback": erro,
+          "before-interactive-callback": function () { clearTimeout(relogio); setTimeout(erro, 90000); }   // pediu um toque: dá tempo para a pessoa
+        });
       });
-    } finally { box.remove(); }
+    } finally { try { if (id != null && turnstile.remove) turnstile.remove(id); } catch (e) { } box.remove(); }
   }
+  // sem o código o pedido segue assim mesmo: quem decide é o Supabase, e o site não trava ninguém por conta própria
+  async function codigoAntirrobo() { try { return await passarAntirrobo(); } catch (e) { console.error("antirrobô:", e.message); return null; } }
+  function avisoAntirrobo(m) { return /captcha/i.test(m) ? "Não consegui confirmar que você é uma pessoa. Atualize a página e tente de novo. Se continuar, fale com a gente no WhatsApp (85) 99151-7218." : m; }
+  async function testarAntirrobo() {
+    var d = document.createElement("div"); d.id = "teste-antirrobo";
+    d.style.cssText = "position:fixed;left:12px;right:12px;top:12px;z-index:9998;background:#18181b;color:#fafafa;border:1px solid #D4FF3F;border-radius:12px;padding:14px;font:600 15px/1.4 sans-serif;text-align:center";
+    d.textContent = "Testando a verificação contra robôs…"; document.body.appendChild(d);
+    try { await passarAntirrobo(); d.textContent = "✅ A verificação contra robôs funciona neste aparelho."; }
+    catch (e) { d.textContent = "⚠️ A verificação não funcionou neste aparelho. Código: " + e.message; }
+  }
+  if (/[?&]antirrobo=teste/.test(location.search)) testarAntirrobo();
 
   var SUPABASE_KEY = "sb_publishable_xXZFK2Pzq7MHsMv2f_iISw_yriYjMvv";
   var FN_URL = SUPABASE_URL + "/functions/v1/gerar-conteudo";
@@ -281,14 +298,17 @@
       return Date.now() / 1000 > (session.expires_at - 30);
     }
     async function authFetch(path, body) {
-      if (CHAVE_ANTIRROBO && !/refresh_token/.test(path)) body = Object.assign({}, body, { gotrue_meta_security: { captcha_token: await passarAntirrobo() } });
+      if (CHAVE_ANTIRROBO && !/refresh_token/.test(path)) {
+        var codigo = await codigoAntirrobo();
+        if (codigo) body = Object.assign({}, body, { gotrue_meta_security: { captcha_token: codigo } });
+      }
       var res = await fetch(SUPABASE_URL + "/auth/v1/" + path, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
         body: JSON.stringify(body)
       });
       var data = await res.json().catch(function () { return {}; });
-      if (!res.ok) throw new Error(data.error_description || data.msg || data.error || "Falha na autenticação.");
+      if (!res.ok) throw new Error(avisoAntirrobo(data.error_description || data.msg || data.error || "Falha na autenticação."));
       return data;
     }
     async function signUp(email, password, nome, telefone, conta, comprovante) {
@@ -2242,7 +2262,7 @@
             await Auth.entrarComIdTokenGoogle(resp.credential, bruto);
             await tentarTesteEquipe();
             await bootApp();
-          } catch (e) { renderAuthView("Não deu pra entrar com o Google agora. Tente de novo ou use e-mail e senha."); }
+          } catch (e) { renderAuthView(/confirmar que você/.test(e.message || "") ? e.message : "Não deu pra entrar com o Google agora. Tente de novo ou use e-mail e senha."); }
         }
       });
       var box = document.createElement("div"); box.className = "auth-google-gsi";

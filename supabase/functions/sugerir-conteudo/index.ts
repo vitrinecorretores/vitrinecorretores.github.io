@@ -21,6 +21,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { chamarClaude } from "./ia.ts";
+import { numerosInventados } from "./trava-numeros.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -171,7 +172,12 @@ Deno.serve(async (req: Request) => {
       const dataHoje = hoje.toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza", day: "2-digit", month: "long", year: "numeric" });
       // modelo mais rápido só pros assuntos (lista curta); o texto do carrossel continua no gerar-conteudo
       const parsed = await callClaude(SYSTEM_ASSUNTOS, `Hoje é ${dataHoje}. Se citar ano, use sempre ${ano} (nunca anos passados). Gere 6 novos assuntos agora, bem variados e atuais.`, 1800, "claude-haiku-4-5");
-      const topicosGerados = Array.isArray(parsed.topicos) ? parsed.topicos.slice(0, 6) : [];
+      const topicosBrutos = Array.isArray(parsed.topicos) ? parsed.topicos.slice(0, 6) : [];
+      // trava de números: descarta o assunto que traga valor, % ou estatística inventada (aqui não há dados de entrada)
+      const topicosGerados = topicosBrutos.filter((t: any) => {
+        const txt = [t?.gancho, ...(Array.isArray(t?.ideias) ? t.ideias.flatMap((i: any) => [i?.titulo, i?.corpo]) : [])].join(" ");
+        return numerosInventados(txt, "").length === 0;
+      });
       if (!topicosGerados.length) return json({ error: "A IA não retornou sugestões. Tenta de novo." }, 502);
 
       const rows = topicosGerados.map((t: any) => ({
@@ -205,7 +211,7 @@ Deno.serve(async (req: Request) => {
 
       const parsed = await callClaude(SYSTEM_DIRECIONAMENTO, assuntoTxt, 600);
       const sugestoes = Array.isArray(parsed.sugestoes)
-        ? parsed.sugestoes.slice(0, 5).map((s: any) => String(s).slice(0, 120))
+        ? parsed.sugestoes.slice(0, 5).map((s: any) => String(s).slice(0, 120)).filter((s: string) => numerosInventados(s, assuntoTxt).length === 0)
         : [];
       if (!sugestoes.length) return json({ error: "A IA não retornou sugestões. Tenta de novo." }, 502);
 

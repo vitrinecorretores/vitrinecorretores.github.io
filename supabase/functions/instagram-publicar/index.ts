@@ -13,7 +13,7 @@ import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 const APP_URL = Deno.env.get("APP_URL") ?? "https://vitrinecorretores.com.br/";
 
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") || "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
 };
@@ -97,6 +97,14 @@ Deno.serve(handle(async (req) => {
 
   const { data: car } = await db.from("carrosseis").select("*, slides(*)").eq("id", carrossel_id).eq("corretor_id", uid).single();
   if (!car) throw new HttpError(404, "Carrossel não encontrado.");
+  // trava (mesma da agenda, publicar-agendados): só um pedido publica este carrossel por vez.
+  // Evita duplicar a publicação no Instagram com duplo clique ou quando a agenda pega o mesmo post.
+  const travaVelha = new Date(Date.now() - 10 * 60_000).toISOString();   // trava presa há 10 min = execução que caiu
+  const { data: pego } = await db.from("carrosseis").update({ publicando_em: new Date().toISOString() })
+    .eq("id", carrossel_id).eq("corretor_id", uid).or(`publicando_em.is.null,publicando_em.lt.${travaVelha}`)
+    .select("id").maybeSingle();
+  if (!pego) throw new HttpError(409, "Este carrossel já está sendo publicado. Aguarde um instante.");
+  try {
   // contas de destino: as escolhidas (conta_ids) ou, sem escolha, as gravadas no carrossel, ou a principal (mais antiga ativa)
   const pedidas: string[] = Array.isArray(conta_ids) && conta_ids.length ? conta_ids : (car.instagram_contas_ids ?? []);
   const { data: todas } = await db.from("instagram_contas").select("*").eq("corretor_id", uid).eq("status", "ativo").order("connected_at", { ascending: true });
@@ -208,4 +216,7 @@ Deno.serve(handle(async (req) => {
     erro_publicacao: msgErro ? "Falhou em: " + msgErro : null,
   }).eq("id", carrossel_id);
   return json({ media_id: ok[0].media_id, permalink: ok[0].permalink, data_publicada: quando, formato, publicados: ok, erros });
+  } finally {
+    await db.from("carrosseis").update({ publicando_em: null }).eq("id", carrossel_id);
+  }
 }));

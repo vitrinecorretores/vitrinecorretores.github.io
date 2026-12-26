@@ -2240,7 +2240,7 @@
         : '<div style="text-align:right;margin:-6px 0 12px;"><button type="button" class="auth-link" id="auth-esqueci">Esqueci minha senha</button></div>') +
       '<button type="submit" class="btn btn-primary auth-submit" id="auth-submit">' + (authMode === "signup" ? "Criar conta grátis" : "Entrar") + "</button>" +
       "</form>" +
-      '<p style="text-align:center;font-size:11.5px;color:var(--ink-faint);margin:14px 0 0;">' + (authMode === "signup" ? "7 dias grátis com tudo liberado, sem cartão." : "Ainda não tem conta? Use a aba \"Criar conta\".") + "</p>" +
+      '<p style="text-align:center;font-size:11.5px;color:var(--ink-faint);margin:14px 0 0;">' + (authMode === "signup" ? "Teste grátis por 7 dias ou 5 carrosséis, o que acabar primeiro, sem cartão." : "Ainda não tem conta? Use a aba \"Criar conta\".") + "</p>" +
       "</div></div>";
 
     var back = qs("#auth-back", view); if (back) back.onclick = showLanding;
@@ -5094,7 +5094,7 @@
 
     var promoHtml = bfAtiva()
       ? '<div class="promo-plano" style="grid-column:1/-1;"><b>Black Friday:</b> preço travado por 12 meses, aplicado automaticamente no pagamento. Até 30/11' + (bfVagasRestantes != null ? ' · restam <b>' + bfVagasRestantes + ' vagas</b>' : ' · só os 50 primeiros') + '.</div>'
-      : '<div class="promo-plano" style="grid-column:1/-1;"><b>Preço fixo:</b> R$ 29,90/mês no plano Vitrine, sem reajuste. Teste 7 dias grátis antes de assinar.</div>';
+      : '<div class="promo-plano" style="grid-column:1/-1;"><b>Preço fixo:</b> R$ 29,90/mês no plano Vitrine, sem reajuste durante a sua assinatura. Teste grátis antes de assinar.</div>';
     document.getElementById("plan-grid").innerHTML = promoHtml +
       '<div class="toggle-period" style="grid-column:1/-1;">' +
       '<button data-period="mensal" class="' + (planPeriod === "mensal" ? "active" : "") + '">Assinatura mensal</button>' +
@@ -5608,7 +5608,7 @@
         '<div class="modal-head"><h3 style="font-size:21px;line-height:1.25;">Bora fazer seu Instagram vender' + (nome ? ", " + escapeHtml(nome) : "") + '? 🚀</h3><button class="modal-close" id="modal-close">' + ICONS.close + '</button></div>' +
         '<p style="font-size:15px;line-height:1.55;margin:8px 0 10px;"><b>Corretor que aparece todo dia é o corretor que o cliente lembra na hora de comprar.</b> E a partir de hoje, aparecer todo dia é problema da Vitrine, não seu.</p>' +
         '<p style="color:var(--ink-muted);font-size:14px;line-height:1.6;margin:0 0 14px;">Em uns 2 minutos eu monto a sua <b>semana inteira de posts</b>: escolho os assuntos que o seu cliente procura, crio os carrosséis com a sua marca e agendo nos melhores horários. Você só confere e aprova.</p>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;font-size:12.5px;"><span class="np-rapido" style="padding:5px 10px;border-radius:999px;background:rgba(212,255,63,.12);color:var(--accent,#D4FF3F);font-weight:600;">✓ ' + (diasDeTeste() > 0 ? diasDeTeste() + " dias com tudo liberado" : "Tudo liberado") + '</span><span style="padding:5px 10px;border-radius:999px;background:rgba(212,255,63,.12);color:var(--accent,#D4FF3F);font-weight:600;">✓ Sem cartão</span><span style="padding:5px 10px;border-radius:999px;background:rgba(212,255,63,.12);color:var(--accent,#D4FF3F);font-weight:600;">✓ Sem designer</span></div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;font-size:12.5px;"><span class="np-rapido" style="padding:5px 10px;border-radius:999px;background:rgba(212,255,63,.12);color:var(--accent,#D4FF3F);font-weight:600;">✓ ' + (diasDeTeste() > 0 ? diasDeTeste() + " dias de teste" : "Teste grátis") + '</span><span style="padding:5px 10px;border-radius:999px;background:rgba(212,255,63,.12);color:var(--accent,#D4FF3F);font-weight:600;">✓ Sem cartão</span><span style="padding:5px 10px;border-radius:999px;background:rgba(212,255,63,.12);color:var(--accent,#D4FF3F);font-weight:600;">✓ Sem designer</span></div>' +
         (state.profile && !state.profile.instagram_usuario ? '<label style="display:block;font-size:13px;color:var(--ink-muted);margin:0 0 14px;">Qual o @ do seu Instagram? <span style="opacity:.7">(opcional, vai no rodapé dos posts)</span><input id="pa-ig" type="text" inputmode="text" autocomplete="off" placeholder="@seuperfil" style="display:block;width:100%;margin-top:6px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.04);color:inherit;font-size:15px;"></label>' : '') +
         '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" id="pa-depois">Quero criar um post primeiro</button><button class="btn btn-primary" id="pa-semana">🗓️ Montar minha semana agora</button></div>';
       document.getElementById("overlay").hidden = false;

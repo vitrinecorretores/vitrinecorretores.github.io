@@ -26,16 +26,16 @@
   function respostaPreco() {
     var planos = (V.state && V.state.planos) || [];
     var pro = planos.filter(function (p) { return p.slug === "pro"; })[0];
-    if (!pro) return "Você tem **7 dias grátis** pra testar tudo. Os valores dos planos estão na tela **Plano**.";
+    if (!pro) return "O teste grátis vale **7 dias ou 5 carrosséis**, o que acabar primeiro. Os valores dos planos estão na tela **Plano**.";
     var cheioM = V.fmtBRL(pro.preco_mensal), cheioA = V.fmtBRL(pro.preco_anual);
     var bfM = V.bfPreco && V.bfPreco("pro", "mensal"), bfA = V.bfPreco && V.bfPreco("pro", "anual");
     if (V.bfAtiva && V.bfAtiva() && bfM) {
       var vagas = V.bfVagas && V.bfVagas();
       return "É **Black Friday**! 🖤 A Vitrine sai de " + cheioM + " por **" + V.fmtBRL2(bfM) + "/mês**, com o preço travado por 12 meses, ou **" + V.fmtBRL2(bfA) + " no 1º ano** do plano anual. " +
-        "Vale até 30/11 e só para os 50 primeiros" + (typeof vagas === "number" ? " (restam " + vagas + " vagas)" : "") + ". O desconto entra sozinho no pagamento, e antes disso você ainda tem 7 dias grátis." +
+        "Vale até 30/11 e só para os 50 primeiros" + (typeof vagas === "number" ? " (restam " + vagas + " vagas)" : "") + ". O desconto entra sozinho no pagamento, e antes disso você ainda tem o teste grátis, de 7 dias ou 5 carrosséis." +
         (V.bfPix ? " Prefere não assinar? Também dá pra pagar **1 mês no Pix por " + V.fmtBRL2(V.bfPix) + "**, sem renovação automática." : "");
     }
-    return "O plano Vitrine custa **" + V.fmtBRL2(pro.preco_mensal) + "/mês** ou " + V.fmtBRL2(pro.preco_anual) + "/ano (2 meses grátis), preço fixo, sem reajuste depois do 1º mês. Antes de assinar você tem 7 dias grátis. Se preferir não assinar, dá pra pagar 1 mês no Pix por R$ 49,90, sem renovação automática.";
+    return "O plano Vitrine custa **" + V.fmtBRL2(pro.preco_mensal) + "/mês** ou " + V.fmtBRL2(pro.preco_anual) + "/ano (2 meses grátis), preço fixo, sem reajuste durante a sua assinatura. Antes de assinar você tem o teste grátis, de 7 dias ou 5 carrosséis. Se preferir não assinar, dá pra pagar 1 mês no Pix por R$ 49,90, sem renovação automática.";
   }
 
   // dúvidas comuns: resposta pronta (grátis, instantânea)

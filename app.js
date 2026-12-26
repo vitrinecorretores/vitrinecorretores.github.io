@@ -266,8 +266,8 @@
       if (!res.ok) throw new Error(data.error_description || data.msg || data.error || "Falha na autenticação.");
       return data;
     }
-    async function signUp(email, password, nome, telefone, conta) {
-      var meta = { nome: nome, telefone: telefone || "" }; if (conta) meta.conta = conta;
+    async function signUp(email, password, nome, telefone, conta, comprovante) {
+      var meta = { nome: nome, telefone: telefone || "" }; if (conta) meta.conta = conta; if (comprovante) meta.sms_comprovante = comprovante;
       var data = await authFetch("signup", { email: email, password: password, data: meta });
       if (data.access_token) setSession(data);
       return data;
@@ -2065,6 +2065,63 @@
       '<div><div class="brand-name">Vitrine</div><div class="brand-sub" style="margin-top:0;">carrosséis para corretores</div></div></div>' +
       conteudo + '</div></div>';
   }
+  // quem marcou "Sou gestor(a)" e entrou pelo Google: ativa o teste da equipe. Com o SMS ligado, o banco só ativa depois do
+  // celular confirmado; por isso o pedido fica guardado e é tentado de novo depois da tela do celular.
+  async function tentarTesteEquipe(ultima) {
+    try {
+      if (localStorage.getItem("vitrine-google-imob") !== "1") return;
+      var r = await rpc("ativar_teste_equipe", {});
+      if (r === true || ultima) localStorage.removeItem("vitrine-google-imob");
+    } catch (e) { }
+  }
+  /* ---- 26/12/2026: conferência do cadastro e código por SMS (função sms-cadastro) ----
+     "checar" dá a mensagem certa (e-mail temporário, celular inválido ou repetido) e diz se o SMS está ligado.
+     Se essa conferência falhar por internet, o cadastro segue como antes: quem decide é sempre o banco. */
+  function smsFuncao(dados) { return callFunction("sms-cadastro", dados); }
+  async function checarCadastro(email, tel) {
+    try { return await smsFuncao({ acao: "checar", email: email, telefone: tel }); }
+    catch (e) { return /conexão/.test(e.message || "") ? { ok: false, error: e.message } : { ok: true, exigir: false }; }
+  }
+  // tela do código: aoConfirmar(comprovante) segue o cadastro; aoVoltar() volta para corrigir o celular
+  async function pedirCodigoSms(op) {
+    var view = document.getElementById("auth-view"), espera = null;
+    async function enviar() {
+      try { var r = await smsFuncao({ acao: "enviar", email: op.email, telefone: op.tel, logado: !!op.logado }); return r.ok ? null : r; }
+      catch (e) { return { error: e.message }; }
+    }
+    function tela(erro, aviso) {
+      view.innerHTML = authCasca(
+        '<h2 class="auth-titulo">Confirme seu celular</h2>' +
+        '<p class="auth-sub">Enviamos um código de 6 números por SMS para <b>' + escapeHtml(op.tel.replace(/^(\d{2})(\d{5})(\d{4})$/, "($1) $2-$3")) + '</b>.</p>' +
+        (erro ? '<div class="auth-error" role="alert">' + escapeHtml(erro) + '</div>' : "") + (aviso ? '<div class="auth-note">' + escapeHtml(aviso) + '</div>' : "") +
+        '<form id="sms-form"><label class="auth-field">Código do SMS<input type="text" id="sms-cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required></label>' +
+        '<button type="submit" class="btn btn-primary auth-submit" id="sms-btn">Confirmar</button></form>' +
+        '<div style="text-align:center;margin-top:12px;"><button type="button" class="auth-link" id="sms-denovo" disabled>Reenviar código</button></div>' +
+        '<div style="text-align:center;margin-top:8px;"><button type="button" class="auth-link" id="sms-voltar">Corrigir o celular</button></div>');
+      var cod = qs("#sms-cod", view), de = qs("#sms-denovo", view), falta = 60;
+      setTimeout(function () { cod.focus(); }, 50);
+      clearInterval(espera);
+      espera = setInterval(function () {
+        falta--; if (!document.body.contains(de)) { clearInterval(espera); return; }
+        if (falta <= 0) { clearInterval(espera); de.disabled = false; de.textContent = "Reenviar código"; } else de.textContent = "Reenviar código em " + falta + " s";
+      }, 1000);
+      de.onclick = async function () { de.disabled = true; de.textContent = "Enviando…"; var r = await enviar(); tela(r && r.error, r ? null : "Código novo enviado."); };
+      qs("#sms-voltar", view).onclick = function () { clearInterval(espera); op.aoVoltar(); };
+      qs("#sms-form", view).onsubmit = async function (e) {
+        e.preventDefault();
+        var v = cod.value.replace(/\D/g, ""), btn = qs("#sms-btn", view);
+        if (v.length !== 6) { cod.focus(); return; }
+        btn.disabled = true; btn.innerHTML = '<div class="spin"></div> Conferindo…';
+        var r;
+        try { r = await smsFuncao({ acao: "confirmar", telefone: op.tel, codigo: v }); } catch (er) { r = { error: er.message }; }
+        if (!r.ok) { tela(r.error || "Não consegui conferir agora. Tente de novo."); return; }
+        clearInterval(espera); await op.aoConfirmar(r.comprovante);
+      };
+    }
+    var falha = await enviar();
+    if (falha && falha.motivo !== "espere") { op.aoVoltar(falha.error || "Não conseguimos enviar o código agora. Tente de novo."); return; }
+    tela();
+  }
   function senhaFraca(p) { return p.length < 8 || !/[a-z]/.test(p) || !/[A-Z]/.test(p) || !/\d/.test(p); }
   function renderRecuperar(errorMsg, noteMsg, emailIni) {
     var view = document.getElementById("auth-view");
@@ -2146,8 +2203,7 @@
           antes();
           try {
             await Auth.entrarComIdTokenGoogle(resp.credential, bruto);
-            var querEquipe = false; try { querEquipe = localStorage.getItem("vitrine-google-imob") === "1"; localStorage.removeItem("vitrine-google-imob"); } catch (e) { }
-            if (querEquipe) { try { await rpc("ativar_teste_equipe", {}); } catch (e) { } }
+            await tentarTesteEquipe();
             await bootApp();
           } catch (e) { renderAuthView("Não deu pra entrar com o Google agora. Tente de novo ou use e-mail e senha."); }
         }
@@ -2220,12 +2276,20 @@
       try {
         if (authMode === "signup") {
           var imob = qs("#auth-imob", view) && qs("#auth-imob", view).checked;
-          var data = await Auth.signUp(email, pass, nome || email.split("@")[0], tel, imob ? "imobiliaria" : null);
+          var conf = await checarCadastro(email, tel);
+          if (!conf.ok) throw Object.assign(new Error(conf.error || ""), { voltar: true });   // mostra o motivo sem apagar o que a pessoa digitou
+          var comprovante = null;
+          if (conf.exigir) {
+            comprovante = await new Promise(function (seguir, parar) {
+              pedirCodigoSms({ email: email, tel: tel, aoConfirmar: seguir, aoVoltar: function (m) { parar(Object.assign(new Error(m || ""), { voltar: true })); } });
+            });
+          }
+          var data = await Auth.signUp(email, pass, nome || email.split("@")[0], tel, imob ? "imobiliaria" : null, comprovante);
           if (!data.access_token) {
+            authMode = "login";
             renderAuthView(null, imob
               ? "Conta criada! Confirme pelo link que enviamos para " + email + " e entre: o teste de 14 dias da sua equipe já está liberado. Depois, é só nos avisar no WhatsApp qual e-mail você usou."
               : "Conta criada! Verifique seu e-mail (" + email + ") para confirmar o cadastro e depois faça login.");
-            authMode = "login";
             return;
           }
         } else {
@@ -2234,9 +2298,10 @@
         await bootApp();
       } catch (err) {
         var msg = err.message || "";
+        if (err.voltar) { renderAuthView(msg || null); var campos = { "#auth-nome": nome, "#auth-tel": tel, "#auth-email": email }; Object.keys(campos).forEach(function (k) { var i = qs(k, view); if (i) i.value = campos[k] || ""; }); return; }
         if (/weak|password should|characters|pwned|leaked/i.test(msg)) msg = "Sua senha precisa ter pelo menos 8 caracteres, com letra maiúscula, letra minúscula e número.";
         // trava de cadastro repetido: o banco recusa um celular que já tem conta (o Supabase só devolve "Database error saving new user")
-        else if (authMode === "signup" && /database error saving new user|CELULAR_EM_USO/i.test(msg)) msg = "Esse celular já tem uma conta na Vitrine. Entre com o e-mail que você usou no primeiro cadastro (dá para trocar a senha em \"Esqueci minha senha\") ou fale com a gente no WhatsApp.";
+        else if (authMode === "signup" && /database error saving new user|CELULAR_EM_USO/i.test(msg)) msg = "Não deu para criar a conta com esses dados. Confira o e-mail e o celular (cada celular só pode ter uma conta) ou fale com a gente no WhatsApp (85) 99151-7218.";
         renderAuthView(msg || "Não foi possível continuar. Tente de novo.");
       } finally {
         btn.disabled = false;
@@ -2523,6 +2588,7 @@
   }
   async function renderAdmin(forcar) {
     var tab = document.getElementById("admin-tabela");
+    desenharBloqueiosAdmin();
     if (!adminDados || forcar) {
       tab.innerHTML = '<tr><td style="padding:24px;color:var(--ink-muted);">Carregando contas…</td></tr>';
       try { adminDados = await callFunction("admin-painel", {}); }
@@ -2541,6 +2607,25 @@
     busca.oninput = desenharTabelaAdmin;
     document.getElementById("admin-atualizar").onclick = function () { renderAdmin(true); };
     document.getElementById("admin-csv").onclick = baixarCsvAdmin;
+  }
+  // 26/12/2026: internets bloqueadas pela defesa automática (24 h) ou à mão. "Desbloquear" libera na hora.
+  async function desenharBloqueiosAdmin() {
+    var tab = document.getElementById("admin-tabela"); if (!tab) return;
+    var cx = document.getElementById("admin-bloqueios");
+    if (!cx) { cx = document.createElement("div"); cx.id = "admin-bloqueios"; cx.style.marginBottom = "14px"; tab.parentNode.parentNode.insertBefore(cx, tab.parentNode); }
+    var lista = [];
+    try { lista = (await rpc("admin_ips_bloqueados")) || []; } catch (e) { cx.innerHTML = ""; return; }
+    cx.innerHTML = lista.length ? '<div class="eq-card" style="font-size:13px;"><b>🛡️ Internets bloqueadas</b>' + lista.map(function (b) {
+      return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:8px;flex-wrap:wrap;"><span>' + escapeHtml(b.ip) + '<span class="sub" style="color:var(--ink-muted);"> · ' + escapeHtml(b.motivo || "") + (b.ate ? ' · até ' + fmtDateTime(b.ate) : "") + '</span></span>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-desbloquear="' + escapeHtml(b.ip) + '">Desbloquear</button></div>';
+    }).join("") + '</div>' : "";
+    qsa("[data-desbloquear]", cx).forEach(function (b) {
+      b.onclick = async function () {
+        b.disabled = true;
+        try { await rpc("admin_desbloquear_ip", { p_ip: b.dataset.desbloquear }); toast("Internet desbloqueada."); desenharBloqueiosAdmin(); }
+        catch (e) { b.disabled = false; toast("Não consegui desbloquear: " + e.message); }
+      };
+    });
   }
   function contasFiltradas() {
     var q = (document.getElementById("admin-busca").value || "").toLowerCase().trim();
@@ -5394,8 +5479,21 @@
       e.preventDefault();
       if (!foneValido(inp.value)) { renderCompletarCadastro("Informe um celular válido com DDD, ex.: (85) 99999-9999."); return; }
       var btn = qs("#cc-btn", view); btn.disabled = true; btn.innerHTML = '<div class="spin"></div> Salvando…';
-      try { await rpc("completar_cadastro", { p_telefone: foneDigitos(inp.value) }); await bootApp(); }
-      catch (err) { renderCompletarCadastro((err && err.message) || "Não consegui salvar agora. Tente de novo."); }
+      var tel = foneDigitos(inp.value);
+      try { await rpc("completar_cadastro", { p_telefone: tel }); await tentarTesteEquipe(true); await bootApp(); }
+      catch (err) {
+        // conta nova com o SMS ligado: o banco pede o código antes de aceitar o celular
+        if (/código que enviamos por SMS/.test((err && err.message) || "")) {
+          await pedirCodigoSms({ email: (state.profile && state.profile.email) || "", tel: tel, logado: true,
+            aoVoltar: function (m) { renderCompletarCadastro(m); },
+            aoConfirmar: async function (comp) {
+              try { await rpc("completar_cadastro", { p_telefone: tel, p_comprovante: comp }); await tentarTesteEquipe(true); await bootApp(); }
+              catch (e2) { renderCompletarCadastro(e2.message || "Não consegui salvar agora. Tente de novo."); }
+            } });
+          return;
+        }
+        renderCompletarCadastro((err && err.message) || "Não consegui salvar agora. Tente de novo.");
+      }
     };
   }
 
@@ -5411,8 +5509,7 @@
     if (rec && rec.access_token && rec.type !== "recovery") {
       try {
         await Auth.sessaoDoLink(rec);
-        var querEquipe = false; try { querEquipe = localStorage.getItem("vitrine-google-imob") === "1"; localStorage.removeItem("vitrine-google-imob"); } catch (e) { }
-        if (querEquipe) { try { await rpc("ativar_teste_equipe", {}); } catch (e) { } }
+        await tentarTesteEquipe();
         return bootApp();
       } catch (e) { loading.hidden = true; authView.hidden = false; authMode = "login"; renderAuthView(e.message); return; }
     }

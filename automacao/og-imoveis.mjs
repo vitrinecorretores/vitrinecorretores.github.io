@@ -92,10 +92,26 @@ function html(p, t, temCapa) {
 `;
 }
 
+// 26/12/2026 (segurança): a foto vem do cadastro do corretor, então não é confiável. Só baixa dos lugares onde a Vitrine
+// guarda fotos, com limite de tamanho, e confere pelos bytes se é mesmo JPEG, PNG ou WEBP antes de abrir no ImageMagick.
+const ORIGENS = [`${SUPABASE_URL}/storage/v1/object/public/slides-render/`, "https://d3gdl4asfg89zh.cloudfront.net/", "https://vitrine-fotos-938415825188.s3.us-east-1.amazonaws.com/fotos/"];
+const MAX_BYTES = 30 * 1024 * 1024;
+function formatoDe(b) {
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
+  if (b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP") return "webp";
+  return null;
+}
 async function baixar(u) {
-  const r = await fetch(u);
+  if (!ORIGENS.some((o) => u.startsWith(o)) || u.includes("..")) throw new Error("endereço de foto não permitido");
+  const r = await fetch(u, { redirect: "error", signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return Buffer.from(await r.arrayBuffer());
+  if (Number(r.headers.get("content-length") || 0) > MAX_BYTES) throw new Error("foto grande demais");
+  const b = Buffer.from(await r.arrayBuffer());
+  if (b.length > MAX_BYTES) throw new Error("foto grande demais");
+  const formato = formatoDe(b);
+  if (!formato) throw new Error("o arquivo não é uma foto");
+  return { b, formato };
 }
 
 const res = await fetch(`${SUPABASE_URL}/rest/v1/propriedades?select=id,titulo,tipo,finalidade,preco,bairro,cidade,area_m2,quartos,suites,vagas,descricao,diferenciais,fotos&limit=10000`,
@@ -120,9 +136,10 @@ for (const p of imoveis) {
   if (capa) {
     try {
       const orig = path.join(DIR, `${p.id}.orig`);
-      await writeFile(orig, await baixar(capa));
+      const { b, formato } = await baixar(capa);
+      await writeFile(orig, b);
       // corta no centro em 1200x630 e comprime (fica ~100–200 KB)
-      await run("convert", [orig + "[0]", "-auto-orient", "-resize", "1200x630^", "-gravity", "center", "-extent", "1200x630", "-strip", "-quality", "78", "-sampling-factor", "4:2:0", "-interlace", "JPEG", path.join(DIR, `${p.id}.jpg`)]);
+      await run("convert", [`${formato}:${orig}[0]`, "-auto-orient", "-resize", "1200x630^", "-gravity", "center", "-extent", "1200x630", "-strip", "-quality", "78", "-sampling-factor", "4:2:0", "-interlace", "JPEG", path.join(DIR, `${p.id}.jpg`)], { env: { PATH: process.env.PATH }, timeout: 60000 });   // sem as chaves do banco no ambiente
       await unlink(orig);
       temCapa = true;
     } catch (e) { console.warn(`capa de ${p.id} falhou: ${e.message}`); falhas++; }

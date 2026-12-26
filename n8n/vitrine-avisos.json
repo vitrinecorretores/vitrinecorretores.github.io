@@ -4,7 +4,7 @@
   {
    "parameters": {
     "httpMethod": "POST",
-    "path": "vitrine-570f8da3-d6fa-4cd6-b690-2420cfa19e0e",
+    "path": "TROQUE-ESTE-ENDERECO",
     "responseMode": "onReceived",
     "options": {}
    },
@@ -15,7 +15,7 @@
     300
    ],
    "name": "Eventos da Vitrine (Supabase)",
-   "webhookId": "99165ade-9d93-4bb4-bf83-0e172c1ddfc5"
+   "webhookId": "troque"
   },
   {
    "parameters": {

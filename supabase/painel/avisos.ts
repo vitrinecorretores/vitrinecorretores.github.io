@@ -12,7 +12,7 @@ import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 const BREVO = Deno.env.get("BREVO_API_KEY");
 const REMETENTE = Deno.env.get("AVISOS_REMETENTE");               // e-mail verificado no Brevo
 const ADMIN_EMAIL = Deno.env.get("AVISOS_ADMIN_EMAIL") ?? "evandrotorresrj@gmail.com";
-const N8N = "https://vitrinecorretores.app.n8n.cloud/webhook/vitrine-570f8da3-d6fa-4cd6-b690-2420cfa19e0e";
+const N8N = "https://endereco-antigo-desativado.invalid/";
 const SITE = "https://vitrinecorretores.com.br/";
 
 function admin(): SupabaseClient {

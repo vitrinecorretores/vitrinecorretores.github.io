@@ -15,6 +15,30 @@
   // 04/12/2026: Meta aprovou instagram_business_basic + content_publish e o app está publicado — publicação automática liberada
   var IG_API_LIBERADA = true;
   var GOOGLE_CLIENT_ID = "808533432764-ptcigd0vdfrl02v49qvm94iii44gvorn.apps.googleusercontent.com";
+  /* Verificação antirrobô (Cloudflare Turnstile): desligada enquanto a chave estiver vazia. Para ligar: 1) pôr aqui a chave
+     pública do site e publicar; 2) só depois ligar o captcha no painel do Supabase com a chave secreta. A ordem importa. */
+  var CHAVE_ANTIRROBO = "", antirroboPromessa = null;
+  function carregarAntirrobo() {
+    if (window.turnstile) return Promise.resolve();
+    return antirroboPromessa = antirroboPromessa || new Promise(function (ok, falha) {
+      var sc = document.createElement("script"); sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; sc.async = true;
+      sc.onload = ok; sc.onerror = function () { antirroboPromessa = null; falha(new Error("Não consegui abrir a verificação de segurança. Confira sua internet e tente de novo.")); }; document.head.appendChild(sc);
+    });
+  }
+  // devolve um código de uso único; a caixinha só aparece se a Cloudflare precisar de um toque da pessoa
+  async function passarAntirrobo() {
+    await carregarAntirrobo();
+    var box = document.createElement("div"); box.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999";
+    document.body.appendChild(box);
+    try {
+      return await new Promise(function (ok, falha) {
+        var erro = function () { falha(new Error("A verificação de segurança não terminou. Tente de novo.")); };
+        setTimeout(erro, 90000);
+        turnstile.render(box, { sitekey: CHAVE_ANTIRROBO, language: "pt-br", appearance: "interaction-only", callback: ok, "error-callback": erro, "timeout-callback": erro });
+      });
+    } finally { box.remove(); }
+  }
+
   var SUPABASE_KEY = "sb_publishable_xXZFK2Pzq7MHsMv2f_iISw_yriYjMvv";
   var FN_URL = SUPABASE_URL + "/functions/v1/gerar-conteudo";
 
@@ -257,6 +281,7 @@
       return Date.now() / 1000 > (session.expires_at - 30);
     }
     async function authFetch(path, body) {
+      if (CHAVE_ANTIRROBO && !/refresh_token/.test(path)) body = Object.assign({}, body, { gotrue_meta_security: { captcha_token: await passarAntirrobo() } });
       var res = await fetch(SUPABASE_URL + "/auth/v1/" + path, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
@@ -2051,6 +2076,18 @@
   function ehLinkImobiliaria() {
     try { if (/imobiliaria/.test(location.search + location.hash)) sessionStorage.setItem("vitrine-imob", "1"); return sessionStorage.getItem("vitrine-imob") === "1"; } catch (e) { return /imobiliaria/.test(location.search + location.hash); }
   }
+  // volta do Instagram guardada pelo inicio.js (vale 10 minutos)
+  function lerVoltaInstagram() {
+    try { var v = JSON.parse(sessionStorage.getItem("vitrine-ig-volta") || "null"); return v && v.code && v.state && Date.now() - v.t < 600000 ? v : null; } catch (e) { return null; }
+  }
+  // o criador de vídeos é grande: só desce depois que a conta abre
+  var videoPromessa = null;
+  function carregarVideo() {
+    return videoPromessa = videoPromessa || new Promise(function (ok) {
+      var sc = document.createElement("script"); sc.src = window.VITRINE_VIDEO || "video.js?v=20261216-cdn"; sc.async = true;
+      sc.onload = ok; sc.onerror = function () { videoPromessa = null; ok(); }; document.head.appendChild(sc);
+    });
+  }
   var linkRecuperacao = null;   // tokens vindos do link "redefinir senha" do e-mail
   function lerLinkRecuperacao() {
     var h = (location.hash || "").replace(/^#/, "");
@@ -2298,6 +2335,7 @@
         await bootApp();
       } catch (err) {
         var msg = err.message || "";
+        if (authMode === "login" && /database error|INTERNET_BLOQUEADA/i.test(msg)) msg = "Não deu para entrar por esta conexão agora. Tente pela internet do celular ou fale com a gente no WhatsApp (85) 99151-7218.";
         if (err.voltar) { renderAuthView(msg || null); var campos = { "#auth-nome": nome, "#auth-tel": tel, "#auth-email": email }; Object.keys(campos).forEach(function (k) { var i = qs(k, view); if (i) i.value = campos[k] || ""; }); return; }
         if (/weak|password should|characters|pwned|leaked/i.test(msg)) msg = "Sua senha precisa ter pelo menos 8 caracteres, com letra maiúscula, letra minúscula e número.";
         // trava de cadastro repetido: o banco recusa um celular que já tem conta (o Supabase só devolve "Database error saving new user")
@@ -5247,9 +5285,18 @@
   // trata o retorno do Stripe (?checkout=...) e do Instagram (?instagram=...)
   async function handleReturnParams() {
     var params = new URLSearchParams(location.search);
-    var ck = params.get("checkout"), ig = params.get("instagram");
-    if (!ck && !ig) return;
+    var ck = params.get("checkout"), ig = params.get("instagram"), igVolta = lerVoltaInstagram();
+    if (!ck && !ig && !igVolta) return;
     history.replaceState(null, "", location.pathname);
+    if (igVolta || ig === "concluir") {
+      // a conexão só termina na mesma conta que a começou (o servidor confere)
+      try { sessionStorage.removeItem("vitrine-ig-volta"); } catch (e) { }
+      ig = "expirado";
+      if (igVolta) {
+        toast("Conectando o Instagram…");
+        try { ig = (await callFunction("instagram-oauth-callback", { acao: "concluir", code: igVolta.code, state: igVolta.state })).resultado || "erro"; } catch (e) { ig = "erro"; }
+      }
+    }
     if (ck === "cancelado") toast("Pagamento cancelado — nada foi cobrado.");
     if (ck === "sucesso") {
       toast("Pagamento recebido! Ativando seu plano…");
@@ -5263,7 +5310,7 @@
       showScreen("plano");
       toast(state.assinatura && state.assinatura.status === "ativa" ? "Plano ativado! Agora é postar todo dia sem esforço. 🚀" : "Pagamento em processamento — o plano aparece em instantes.");
     }
-    var igMsgs = { conectado: "Instagram conectado!", negado: "Conexão com o Instagram cancelada.", expirado: "O link de conexão expirou — tente de novo.", limite: "Seu plano não permite conectar mais contas de Instagram. Desconecte uma ou mude de plano.", ja_conectada: "Essa conta já estava conectada. Para conectar outra, entre com o outro usuário na tela de login do Instagram (ou saia do Instagram neste navegador antes).", erro: "Não foi possível conectar o Instagram. Verifique se a conta é Profissional (Empresa ou Criador)." };
+    var igMsgs = { outra_conta: "Essa conexão foi começada em outra conta da Vitrine. Toque em Conectar e tente de novo.", conectado: "Instagram conectado!", negado: "Conexão com o Instagram cancelada.", expirado: "O link de conexão expirou — tente de novo.", limite: "Seu plano não permite conectar mais contas de Instagram. Desconecte uma ou mude de plano.", ja_conectada: "Essa conta já estava conectada. Para conectar outra, entre com o outro usuário na tela de login do Instagram (ou saia do Instagram neste navegador antes).", erro: "Não foi possível conectar o Instagram. Verifique se a conta é Profissional (Empresa ou Criador)." };
     if (ig) {
       if (ig === "conectado") {
         var c = await DB.select("instagram_contas", "select=*&corretor_id=eq." + state.profile.id + "&status=eq.ativo&order=connected_at.asc");
@@ -5543,6 +5590,7 @@
     if (!session) {
       loading.hidden = true;
       if (temConvite) { openAuth("signup"); toast("Você foi convidado para a equipe de uma imobiliária na Vitrine. Crie sua conta (ou entre) com o e-mail do convite."); }
+      else if (lerVoltaInstagram()) { openAuth("login"); toast("Entre na sua conta para terminar de conectar o Instagram."); }
       else if (/entrar|login/.test(location.hash)) openAuth("login");
       else if (/teste|cadastro/.test(location.hash)) openAuth("signup");
       else showLanding(true);
@@ -5559,7 +5607,9 @@
       if (precisaCompletarCadastro()) { loading.hidden = true; authView.hidden = false; renderCompletarCadastro(); return; }
       syncMarcaCor();
 
+      var video = carregarVideo();
       await loadAllData();
+      await Promise.race([video, new Promise(function (r) { setTimeout(r, 2500); })]);   // internet lenta: o app abre e o criador de vídeos entra depois
 
       loading.hidden = true;
       authView.hidden = true;

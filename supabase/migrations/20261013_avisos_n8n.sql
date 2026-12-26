@@ -11,7 +11,7 @@ begin
   select u.email, coalesce(p.nome, '') into v_email, v_nome
     from auth.users u left join profiles p on p.id = u.id where u.id = p_corretor;
   perform net.http_post(
-    url := 'https://vitrinecorretores.app.n8n.cloud/webhook/vitrine-570f8da3-d6fa-4cd6-b690-2420cfa19e0e',
+    url := 'https://endereco-antigo-desativado.invalid/',
     body := jsonb_build_object('evento', p_evento, 'email', v_email, 'nome', v_nome) || coalesce(p_extra, '{}'::jsonb),
     headers := '{"Content-Type":"application/json"}'::jsonb,
     timeout_milliseconds := 5000

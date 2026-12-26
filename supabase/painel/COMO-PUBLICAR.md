@@ -1,3 +1,5 @@
+> **26/12/2026 (segurança):** `avisos`, `email-comercial`, `instagram-metricas`, `instagram-publicar`, `polly-status` e `sms-cadastro` foram corrigidas direto no Supabase. O código certo delas é o que está publicado lá: não publique as cópias antigas desta pasta por cima, porque isso desfaz as travas. As regras da defesa automática ficam só no banco, de propósito, porque este repositório é público.
+
 > **15/12/2026:** para `agente-ia`, `banco-sugestoes`, `buscar-imagens`, `demo-carrossel`, `gerar-conteudo`, `gerar-roteiro`, `importar-imovel`, `sugerir-conteudo` e `vita`, o código certo é o de `supabase/functions/` (com `ia.ts`, a ponte do Amazon Bedrock). As cópias antigas nesta pasta não devem ser publicadas.
 
 # Publicar as funções pelo painel do Supabase (sem terminal)

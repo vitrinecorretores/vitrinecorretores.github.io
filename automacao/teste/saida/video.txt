@@ -1,20 +1,20 @@
 saida/reel-0.mp4
 h264,1080,1920,5.600000,
 aac,5.600000
-[Parsed_volumedetect_0 @ 0x7ff77c002000] mean_volume: -21.0 dB
-[Parsed_volumedetect_0 @ 0x7ff77c002000] max_volume: -5.2 dB
+[Parsed_volumedetect_0 @ 0x7f2c10002000] mean_volume: -21.0 dB
+[Parsed_volumedetect_0 @ 0x7f2c10002000] max_volume: -5.2 dB
 saida/reel-1.mp4
 h264,1080,1920,5.600000,
 aac,5.600000
-[Parsed_volumedetect_0 @ 0x7fb5fc002000] mean_volume: -21.7 dB
-[Parsed_volumedetect_0 @ 0x7fb5fc002000] max_volume: -5.3 dB
+[Parsed_volumedetect_0 @ 0x7f596c002000] mean_volume: -21.7 dB
+[Parsed_volumedetect_0 @ 0x7f596c002000] max_volume: -5.3 dB
 saida/reel-2.mp4
 h264,1080,1920,5.600000,
 aac,5.600000
-[Parsed_volumedetect_0 @ 0x7fb5ec002000] mean_volume: -19.4 dB
-[Parsed_volumedetect_0 @ 0x7fb5ec002000] max_volume: -4.6 dB
+[Parsed_volumedetect_0 @ 0x7f3e0c002000] mean_volume: -19.4 dB
+[Parsed_volumedetect_0 @ 0x7f3e0c002000] max_volume: -4.6 dB
 saida/reel-3.mp4
 h264,1080,1920,5.600000,
 aac,5.600000
-[Parsed_volumedetect_0 @ 0x7f0a78002000] mean_volume: -21.6 dB
-[Parsed_volumedetect_0 @ 0x7f0a78002000] max_volume: -6.1 dB
+[Parsed_volumedetect_0 @ 0x7febb0002000] mean_volume: -21.6 dB
+[Parsed_volumedetect_0 @ 0x7febb0002000] max_volume: -6.1 dB

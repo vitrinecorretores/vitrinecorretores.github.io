@@ -51,7 +51,7 @@
     var capa = i === 0 ? " capa" : "";
     if (escolha.modelo === "post-social") {
       return '<div class="lp-demo-slide ps' + capa + '"><div class="ps-card">' +
-        '<div class="ps-head"><span class="ps-av">V</span><div><b class="ps-user">@seu_perfil <span class="ps-ok">✓</span></b><small>' + esc(String(s.tag || "").toLowerCase()) + '</small></div></div>' +
+        '<div class="ps-head"><span class="ps-av">V</span><div><b class="ps-user">@seu_perfil</b><small>' + esc(/^\s*capa\s*$/i.test(s.tag || "") ? "" : String(s.tag || "").toLowerCase()) + '</small></div></div>' +
         '<b class="ps-tit">' + destaque(s.titulo) + '</b><p>' + esc(s.corpo) + '</p>' +
         (foto ? '<div class="ps-foto" style="background-image:url(&quot;' + esc(foto) + '&quot;)"></div>' : "") +
         '<div class="ps-acoes"><span>♥ Curtir · Comentar · Salvar</span><i>' + (i + 1) + '/' + total + '</i></div></div>' +
@@ -59,7 +59,7 @@
     }
     return '<div class="lp-demo-slide mc' + capa + (foto ? " com-foto" : "") + '"' +
       (foto ? ' style="background-image:linear-gradient(180deg,rgba(8,10,16,.35) 0%,rgba(8,10,16,.6) 45%,rgba(8,10,16,.94) 100%),url(&quot;' + esc(foto) + '&quot;)"' : "") + '>' +
-      '<div class="lp-demo-top"><small>' + esc(s.tag) + '</small><i>' + (i + 1) + '/' + total + '</i></div>' +
+      '<div class="lp-demo-top"><small>' + esc(/^\s*capa\s*$/i.test(s.tag || "") ? "" : s.tag) + '</small><i>' + (i + 1) + '/' + total + '</i></div>' +
       '<div class="lp-demo-txt"><b>' + destaque(s.titulo) + '</b><p>' + esc(s.corpo) + '</p></div>' +
       (foto && s.credito ? '<span class="lp-demo-cred">' + esc(s.credito) + '</span>' : "") + '</div>';
   }

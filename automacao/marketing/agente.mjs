@@ -11,6 +11,7 @@
 // Opcionais: POSTS_POR_DIA (1), MODO=simular (não grava nada; só mostra o plano), VITRINE_SITE
 import { createClient } from "@supabase/supabase-js";
 import { renderizar } from "./render.mjs";
+import { pontos, temAmostra, limitarHashtags } from "./nota.mjs";
 
 const UID = "f13c2703-8848-485a-ae60-97e139a2b0a6";          // conta @vitrinecorretores
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://qbfmozumntequvecttfs.supabase.co";
@@ -94,16 +95,12 @@ async function funcao(token, nome, corpo) {
 }
 
 // ---------------- aprendizado: o que funciona no @vitrinecorretores ----------------
-// pontuação de um post: salvamentos e compartilhamentos valem mais (é o que o algoritmo mais premia)
-function pontos(m) {
-  const eng = (m.salvamentos || 0) * 4 + (m.compartilhamentos || 0) * 5 + (m.comentarios || 0) * 3 + (m.curtidas || 0);
-  return m.alcance > 0 ? (eng / m.alcance) * 100 + Math.log10(m.alcance + 1) : eng;
-}
-async function historico() {
+// pontuação de um post: ver nota.mjs
+async function historico(contaId) {
   const desde = new Date(Date.now() - 90 * 86400e3).toISOString();
   const limite = new Date(Date.now() - 36 * 3600e3).toISOString();     // post precisa de ~36h pra ter número estável
   const [{ data: posts }, { data: exps }, { data: tpls }] = await Promise.all([
-    db.from("carrosseis").select("id, template_id, fonte, data_publicada, slides(ordem, titulo)").eq("corretor_id", UID).eq("status", "publicado").gte("data_publicada", desde).lte("data_publicada", limite),
+    db.from("carrosseis").select("id, template_id, fonte, data_publicada, slides(ordem, titulo)").eq("corretor_id", UID).eq("status", "publicado").contains("instagram_contas_ids", [contaId]).gte("data_publicada", desde).lte("data_publicada", limite),
     db.from("marketing_experimentos").select("*").eq("corretor_id", UID),
     db.from("templates").select("id, slug"),
   ]);
@@ -114,7 +111,7 @@ async function historico() {
   const obs = [];
   for (const p of posts || []) {
     const m = (mets || []).find((x) => x.carrossel_id === p.id);
-    if (!m) continue;
+    if (!temAmostra(m)) continue;   // quase ninguém viu: não ensina nada
     const [fonte, cor] = String(p.fonte || "").split("|");
     const e = exp[p.id] || {};
     const capa = semMarcas(((p.slides || []).sort((a, b) => a.ordem - b.ordem)[0] || {}).titulo);
@@ -192,7 +189,7 @@ Palavra-gatilho para o CTA: "${palavraGatilho}"
 Tarefas:
 1. Escolha a capa mais forte para PARAR O SCROLL de um corretor: 0 = a capa atual do slide 1, 1 e 2 = as alternativas.
 2. Corrija só o que quebrar as regras (tamanho dos títulos, asteriscos, CTA sem a palavra-gatilho). Não reescreva o que já está bom.
-3. Escreva a legenda: 1ª linha = gancho forte (diferente da capa, até 12 palavras); 2–4 linhas curtas de valor; pedido para salvar e mandar para um corretor amigo; ${comConvite ? `CTA para comentar "${palavraGatilho}" e convite para testar grátis no link da bio` : "uma pergunta fácil de responder nos comentários, SEM falar da Vitrine, SEM link e SEM 'quer fazer posts assim' (remova também qualquer slide que fale da Vitrine)"}; 6 a 8 hashtags de nicho de corretor (#corretordeimoveis #corretor #mercadoimobiliario ...). Até 1.200 caracteres.
+3. Escreva a legenda: 1ª linha = gancho forte (diferente da capa, até 12 palavras); 2–4 linhas curtas de valor; pedido para salvar e mandar para um corretor amigo; ${comConvite ? `CTA para comentar "${palavraGatilho}" e convite para testar grátis no link da bio` : "uma pergunta fácil de responder nos comentários, SEM falar da Vitrine, SEM link e SEM 'quer fazer posts assim' (remova também qualquer slide que fale da Vitrine)"}; no máximo 5 hashtags de nicho de corretor (#corretordeimoveis #corretor #mercadoimobiliario ...). Até 1.200 caracteres.
 Formato: {"capa_idx": 0, "slides": [{"tag":"...","titulo":"...","corpo":"..."}], "legenda": "..."}`, 3500);
 }
 
@@ -258,6 +255,8 @@ async function criarUmPost(ctx, horario) {
     if (temNumero()) throw new Error("Carrossel descartado: insistiu em estatística sem fonte.");
   }
 
+  legenda = limitarHashtags(legenda);
+
   // fotos reais pela função da plataforma (estilo bloco-cor não usa foto)
   if (estilo !== "bloco-cor") {
     try {
@@ -322,16 +321,16 @@ async function main() {
   }
   TOKEN = await sessaoDoUsuario();
   const token = TOKEN;
-  const [obs, { data: tpls }, { data: profile }, { data: assin }, { data: conta }, { data: recentesCar }, { data: agendados }] = await Promise.all([
-    historico(),
+  const { data: conta } = await db.from("instagram_contas").select("id, status").eq("corretor_id", UID).eq("status", "ativo").eq("username", "vitrinecorretores").maybeSingle();
+  if (!conta) throw new Error("Instagram da Vitrine desconectado — reconecte no painel antes de o agente publicar.");
+  const [obs, { data: tpls }, { data: profile }, { data: assin }, { data: recentesCar }, { data: agendados }] = await Promise.all([
+    historico(conta.id),
     db.from("templates").select("id, slug").eq("ativo", true),
     db.from("profiles").select("id, nome, logo_url, cor_marca, marca_ativa, creci").eq("id", UID).single(),
     db.from("assinaturas").select("status").eq("corretor_id", UID).in("status", ["trial", "ativa"]).maybeSingle(),
-    db.from("instagram_contas").select("id, status").eq("corretor_id", UID).eq("status", "ativo").eq("username", "vitrinecorretores").maybeSingle(),
     db.from("carrosseis").select("id, status, created_at, slides(ordem, titulo)").eq("corretor_id", UID).order("created_at", { ascending: false }).limit(80),
     db.from("carrosseis").select("data_agendada").eq("corretor_id", UID).eq("status", "agendado"),
   ]);
-  if (!conta) throw new Error("Instagram da Vitrine desconectado — reconecte no painel antes de o agente publicar.");
   const { data: regra } = await db.from("ig_comentario_regras").select("palavra_gatilho").eq("conta_id", conta.id).maybeSingle();
   const { data: exps } = await db.from("marketing_experimentos").select("pilar, formula, estilo, cor, slot, assunto, por_que, formato, created_at").eq("corretor_id", UID).order("created_at", { ascending: false }).limit(40);
   const feed = (exps || []).filter((e) => e.formato !== "reels");

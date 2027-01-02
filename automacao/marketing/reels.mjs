@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { renderizar } from "./render.mjs";
+import { pontos, limitarHashtags } from "./nota.mjs";
 
 const UID = "f13c2703-8848-485a-ae60-97e139a2b0a6";
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://qbfmozumntequvecttfs.supabase.co";
@@ -28,19 +29,29 @@ async function sessao() {
   if (e2 || !s?.session) throw e2 || new Error("Sem sessão.");
   return s.session.access_token;
 }
-const pontos = (m) => {
-  if (!m) return 0;
-  const eng = (m.salvamentos || 0) * 4 + (m.compartilhamentos || 0) * 5 + (m.comentarios || 0) * 3 + (m.curtidas || 0);
-  return m.alcance > 0 ? (eng / m.alcance) * 100 + Math.log10(m.alcance + 1) : eng;
-};
+// trilhas instrumentais próprias da Vitrine (as mesmas do criador de Reels do app): sem direitos autorais
+const TRILHAS = ["animada", "leve", "lofi", "house"];
+const TRILHAS_URL = `${SUPABASE_URL}/storage/v1/object/public/slides-render/${UID}/trilhas/`;
+async function baixarTrilha(dir, semente) {
+  const id = TRILHAS[semente % TRILHAS.length];
+  try {
+    const r = await fetch(TRILHAS_URL + id + ".wav");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const f = path.join(dir, `trilha-${id}.wav`);
+    fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
+    log(`trilha: ${id}`);
+    return f;
+  } catch (e) { log("sem trilha (segue com silêncio):", e.message); return null; }
+}
 
-// vídeo 1080x1920: cada slide 3 s, com fade entre eles; trilha silenciosa (o Instagram aceita e o usuário pode pôr música)
-function montarVideo(jpgs, saida) {
+// vídeo 1080x1920: cada slide 3 s, com fade entre eles, e a trilha da Vitrine ao fundo (entra e sai suave)
+export function montarVideo(jpgs, saida, trilha) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "reel-"));
   const args = ["-y"];
   jpgs.forEach((b, i) => { const f = path.join(dir, `s${i}.jpg`); fs.writeFileSync(f, b); args.push("-loop", "1", "-t", String(SEG_POR_SLIDE), "-i", f); });
   const total = jpgs.length * SEG_POR_SLIDE - (jpgs.length - 1) * TRANSICAO;
-  args.push("-f", "lavfi", "-t", total.toFixed(2), "-i", "anullsrc=r=44100:cl=stereo");
+  if (trilha) args.push("-stream_loop", "-1", "-t", total.toFixed(2), "-i", trilha);
+  else args.push("-f", "lavfi", "-t", total.toFixed(2), "-i", "anullsrc=r=44100:cl=stereo");
   let filtro = jpgs.map((_, i) => `[${i}:v]scale=1080:1920,setsar=1,fps=30,format=yuv420p[v${i}]`).join(";");
   let ultimo = "v0";
   for (let i = 1; i < jpgs.length; i++) {
@@ -50,6 +61,7 @@ function montarVideo(jpgs, saida) {
   }
   args.push("-filter_complex", filtro, "-map", `[${ultimo}]`, "-map", `${jpgs.length}:a`,
     "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-r", "30", "-b:v", "6M",
+    ...(trilha ? ["-af", `volume=0.8,afade=t=in:d=0.5,afade=t=out:st=${Math.max(0, total - 1.5).toFixed(2)}:d=1.5`] : []),
     "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", saida);
   execFileSync(process.env.FFMPEG || "ffmpeg", args, { stdio: ["ignore", "ignore", "inherit"] });
   fs.rmSync(dir, { recursive: true, force: true });
@@ -65,15 +77,15 @@ async function main() {
     if ((count ?? 0) > 0) { log("o Reels de hoje já foi feito — nada a fazer."); return; }
   }
   const desde = new Date(Date.now() - 30 * 86400e3).toISOString();
-  const [{ data: cars }, { data: feitos }, { data: tpls }, { data: profile }, { data: assin }, { data: conta }] = await Promise.all([
-    db.from("carrosseis").select("*, slides(*)").eq("corretor_id", UID).eq("status", "publicado").gte("data_publicada", desde).order("data_publicada", { ascending: false }),
+  const { data: conta } = await db.from("instagram_contas").select("id, username").eq("corretor_id", UID).eq("status", "ativo").eq("username", "vitrinecorretores").maybeSingle();
+  if (!conta) throw new Error("Instagram da Vitrine desconectado.");
+  const [{ data: cars }, { data: feitos }, { data: tpls }, { data: profile }, { data: assin }] = await Promise.all([
+    db.from("carrosseis").select("*, slides(*)").eq("corretor_id", UID).eq("status", "publicado").contains("instagram_contas_ids", [conta.id]).gte("data_publicada", desde).order("data_publicada", { ascending: false }),
     db.from("reels_feitos").select("carrossel_origem_id, reel_carrossel_id"),
     db.from("templates").select("id, slug"),
     db.from("profiles").select("id, nome, logo_url, cor_marca, marca_ativa, creci").eq("id", UID).single(),
     db.from("assinaturas").select("status").eq("corretor_id", UID).in("status", ["trial", "ativa"]).maybeSingle(),
-    db.from("instagram_contas").select("id, username").eq("corretor_id", UID).eq("status", "ativo").eq("username", "vitrinecorretores").maybeSingle(),
   ]);
-  if (!conta) throw new Error("Instagram da Vitrine desconectado.");
   const usados = new Set((feitos || []).flatMap((f) => [f.carrossel_origem_id, f.reel_carrossel_id]));
   const candidatos = (cars || []).filter((c) => !usados.has(c.id) && (c.slides || []).length >= 3 && (c.slides || []).length <= 10);
   if (!candidatos.length) { log("nenhum carrossel novo para virar Reels."); return; }
@@ -87,7 +99,8 @@ async function main() {
 
   const jpgs = await renderizar(slides, { slug, fonte: origem.fonte, melhorar: origem.melhorar_fotos !== false, profile, assinaturaStatus: assin?.status || null, igUsername: conta.username, alto: true });
   const arquivo = path.join(os.tmpdir(), `reel-${Date.now()}.mp4`);
-  const { segundos } = montarVideo(jpgs, arquivo);
+  const trilha = await baixarTrilha(os.tmpdir(), Math.floor(Date.now() / (7 * 86400e3)));   // uma por semana
+  const { segundos } = montarVideo(jpgs, arquivo, trilha);
   log(`vídeo pronto: ${segundos.toFixed(1)} s`);
 
   if (SIMULAR) {
@@ -101,7 +114,7 @@ async function main() {
   const { data: novo, error: eN } = await db.from("carrosseis").insert({
     corretor_id: UID, origem: origem.origem, topico_id: origem.topico_id, propriedade_id: origem.propriedade_id,
     assunto_custom: origem.assunto_custom, categoria: origem.categoria, template_id: origem.template_id, fonte: origem.fonte,
-    melhorar_fotos: origem.melhorar_fotos, legenda: origem.legenda, status: "rascunho", instagram_contas_ids: [conta.id],
+    melhorar_fotos: origem.melhorar_fotos, legenda: limitarHashtags(origem.legenda), status: "rascunho", instagram_contas_ids: [conta.id],
   }).select("id").single();
   if (eN) throw eN;
   const { error: eS } = await db.from("slides").insert(slides.map((s, i) => ({ carrossel_id: novo.id, ordem: i, tag: s.tag, titulo: s.titulo, corpo: s.corpo, imagem_url: s.imagem_url || null, imagem_prompt: s.imagem_prompt || null })));

@@ -87,14 +87,15 @@
     var meu = ++seq;
     var st = V.state, DB = V.DB;
     var agora = Date.now(), desde = new Date(agora - 30 * 86400000).toISOString();
-    var ev = [], leads = [], mets = [];
+    var ev = [], leads = [], mets = [], dias = [];
     try {
       var r = await Promise.all([
         DB.select("imovel_eventos", "select=tipo,created_at&created_at=gte." + desde + "&limit=5000").catch(function () { return []; }),
         DB.select("leads_instagram", "select=id&created_at=gte." + desde + "&limit=5000").catch(function () { return []; }),
-        DB.select("ig_metricas_posts", "select=carrossel_id,legenda_inicio,permalink,curtidas,salvamentos,compartilhamentos,alcance,publicado_em&publicado_em=gte." + desde + "&limit=500").catch(function () { return []; })
+        DB.select("ig_metricas_posts", "select=carrossel_id,legenda_inicio,permalink,curtidas,salvamentos,compartilhamentos,alcance,publicado_em&publicado_em=gte." + desde + "&limit=500").catch(function () { return []; }),
+        DB.select("ig_metricas_conta", "select=dia,alcance_seguidores,alcance_nao_seguidores&alcance_nao_seguidores=not.is.null&dia=gte." + desde.slice(0, 10) + "&limit=500").catch(function () { return []; })
       ]);
-      ev = r[0] || []; leads = r[1] || []; mets = r[2] || [];
+      ev = r[0] || []; leads = r[1] || []; mets = r[2] || []; dias = r[3] || [];
     } catch (e) { console.error(e); }
     if (meu !== seq) return;
 
@@ -118,6 +119,11 @@
         '<button type="button" class="btn btn-primary" id="rs-criar">Criar meu primeiro post</button></div></div>';
     } else {
       var nums = [["Visitas nas páginas", visitas], ["Cliques no WhatsApp", cliques], ["Leads de comentários", leads.length], ["Posts publicados", pubs], ["Alcance", alcance], ["Salvamentos", salv]];
+      // só aparece depois que o Instagram manda a divisão (medida desde 02/01/2027); nunca estimamos
+      if (dias.length) {
+        var deFora = dias.reduce(function (s, d) { return s + (d.alcance_nao_seguidores || 0); }, 0), dias1 = dias.map(function (d) { return d.dia; }).sort()[0];
+        nums.push(["Alcance de quem ainda não te segue, desde " + dias1.slice(8, 10) + "/" + dias1.slice(5, 7), deFora]);
+      }
       html = '<div class="rs-card"><div class="rs-h"><b>A Vitrine te trouxe</b><span>últimos 30 dias</span></div><div class="rs-grid">' +
         nums.map(function (n) { return '<div class="rs-n"><div class="v">' + num(n[1]) + '</div><div class="l">' + n[0] + '</div></div>'; }).join("") +
         '</div><div class="rs-low"><div class="rs-box"><div class="t">Cliques no WhatsApp por semana</div>' + grafico(semanas(ev, "whatsapp", agora)) + '</div>' +

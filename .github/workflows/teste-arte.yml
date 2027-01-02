@@ -2,8 +2,9 @@ name: Teste da arte (ramo de trabalho)
 on:
   push:
     branches: [claude/project-thread-uw4x9j]
+    paths: ["app.js", "automacao/**", "index.html", ".github/workflows/teste-arte.yml"]
 permissions:
-  contents: read
+  contents: write
 jobs:
   testar:
     runs-on: ubuntu-latest
@@ -16,6 +17,10 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: node teste/arte.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: arte, path: automacao/saida }
+      - run: command -v montage || sudo apt-get install -y imagemagick
+      - name: Folha de contato
+        run: |
+          cd saida && montage *.jpg -label '%t' -resize 360x -geometry +8+8 -tile 7x folha.jpg && montage *.png -resize 390x -geometry +8+8 -tile 5x telas.jpg
+          mkdir -p ../teste/saida && cp folha.jpg telas.jpg relatorio.json ../teste/saida/
+          git config user.name Claude && git config user.email noreply@anthropic.com
+          git add -f ../teste/saida && git commit -qm "Teste da arte: folha de contato" && git push

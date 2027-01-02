@@ -1,0 +1,22 @@
+name: Teste do site no ar (ramo de trabalho)
+on:
+  push:
+    branches: [claude/project-thread-uw4x9j]
+    paths: ["automacao/teste/noar.mjs", ".github/workflows/teste-noar.yml"]
+permissions:
+  contents: write
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults: { run: { working-directory: automacao } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: node teste/noar.mjs
+      - run: |
+          git config user.name Claude && git config user.email noreply@anthropic.com
+          git add -f teste/saida && git commit -qm "Teste do site no ar" && git push

@@ -35,4 +35,13 @@ for (const [nome, ua] of Object.entries(UA)) for (const modo of ["teste", "entra
 { const c = await b.newContext({ userAgent: UA.instagram, viewport: { width: 390, height: 844 }, serviceWorkers: "block" }); const p = await c.newPage(); const erros = []; p.on("pageerror", (e) => erros.push(e.message));
   await p.goto("http://localhost:8123/?o=ig-bio#testar"); await p.waitForTimeout(3000); rel.push({ bio: true, y: await p.evaluate(() => Math.round(document.getElementById("testar").getBoundingClientRect().top)), erros });
   await p.screenshot({ path: "saida/bio-testar.png" }); await c.close(); }
+// site no ar, sem conta: o teste "sem cadastro" monta mesmo um carrossel?
+{ const c = await b.newContext({ userAgent: UA.instagram, viewport: { width: 390, height: 693 }, deviceScaleFactor: 2.77, serviceWorkers: "block" }); const p = await c.newPage(); const t0 = Date.now();
+  try { await p.goto("https://vitrinecorretores.com.br/#testar"); await p.waitForTimeout(2500); await p.screenshot({ path: "saida/demo-1.png" });
+    await p.fill("#demo-assunto", "erros de quem compra o primeiro imóvel"); await p.screenshot({ path: "saida/demo-2.png" });
+    await p.click("#demo-btn"); await p.waitForSelector("#demo-publicar", { timeout: 60000 }); await p.waitForTimeout(2500);
+    await p.evaluate(() => document.getElementById("demo-res").scrollIntoView()); await p.waitForTimeout(800); await p.screenshot({ path: "saida/demo-3.png" });
+    rel.push({ demo: true, s: Math.round((Date.now() - t0) / 1000), texto: (await p.locator("#demo-res").innerText()).slice(0, 1200) });
+  } catch (e) { rel.push({ demo: false, erro: e.message.slice(0, 300), texto: await p.locator("#demo-res").innerText().catch(() => "") }); }
+  await c.close(); }
 fs.writeFileSync("saida/relatorio.json", JSON.stringify(rel, null, 1)); await b.close(); srv.close();

@@ -2,7 +2,7 @@ name: Teste da arte (ramo de trabalho)
 on:
   push:
     branches: [claude/project-thread-uw4x9j]
-    paths: ["app.js", "automacao/**", "index.html", ".github/workflows/teste-arte.yml"]
+    paths: ["app.js", "automacao/marketing/**", "automacao/teste/*", "index.html", ".github/workflows/teste-arte.yml"]
 permissions:
   contents: write
 jobs:

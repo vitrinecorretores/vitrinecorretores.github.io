@@ -313,6 +313,7 @@
     }
     async function signUp(email, password, nome, telefone, conta, comprovante) {
       var meta = { nome: nome, telefone: telefone || "" }; if (conta) meta.conta = conta; if (comprovante) meta.sms_comprovante = comprovante;
+      var origem = origemDaVisita(); if (origem) meta.origem = origem;
       var data = await authFetch("signup", { email: email, password: password, data: meta });
       if (data.access_token) setSession(data);
       return data;
@@ -658,7 +659,13 @@
   }
 
   /* ---------------- slide tile renderer ---------------- */
+  // 02/01/2027: "CAPA" é só o nome do slide para quem edita; na arte não aparece (na Manchete o selo vira "Destaque")
+  function slideNaArte(slide, tplSlug) {
+    if (!slide || !/^\s*capa\s*$/i.test(slide.tag || "")) return slide;
+    return Object.assign({}, slide, { tag: tplSlug === "manchete" ? "Destaque" : "" });
+  }
   function slideTile(slide, tplSlug, mini, index, total, art, fonte, melhorar) {
+    slide = slideNaArte(slide, tplSlug);
     var ev = ESTILOS_VIRAIS[tplSlug];
     var cor = CORES[corDe(fonte)];
     var foto = mini ? null : slideImageUrl(slide);
@@ -668,7 +675,7 @@
     var extra = "";
     if (tplSlug === "post-social") {
       var a = nomeAutor();
-      extra = '<div class="ps-head"><i class="ps-av">' + escapeHtml(a.user.slice(0, 1).toUpperCase()) + '</i><span class="ps-nm"><b>@' + escapeHtml(a.user) + '</b><u>✓</u>' + (slide.tag ? '<em>' + escapeHtml(String(slide.tag).toLowerCase()) + '</em>' : '') + '</span></div>';
+      extra = '<div class="ps-head"><i class="ps-av">' + escapeHtml(a.user.slice(0, 1).toUpperCase()) + '</i><span class="ps-nm"><b>@' + escapeHtml(a.user) + '</b>' + (slide.tag ? '<em>' + escapeHtml(String(slide.tag).toLowerCase()) + '</em>' : '') + '</span></div>';
     } else if (tplSlug === "checklist") {
       extra = '<div class="ck-num">' + (index === 1 ? "✓" : (index - 1)) + '</div>';
     }
@@ -753,7 +760,7 @@
      ESTILOS VIRAIS — formatos que costumam viralizar no feed (tabela templates, slugs abaixo).
      Todos usam texto principal BEM GRANDE, *destaque* colorido, numeração e a faixa com o link da Vitrine.
        manchete    — notícia: selo vermelho, foto escurecida e manchete em caixa-alta
-       post-social — print de post (avatar, selo verificado, texto grande, curtir/salvar)
+       post-social — print de post (avatar, texto grande, curtir/salvar)
        checklist   — número gigante por item (a capa vira um "check")
        bloco-cor   — fundo sólido saturado (a cor escolhida), texto gigante, sem foto
   ============================================================ */
@@ -824,23 +831,37 @@
   }
   // título com palavras *destacadas*: cor (marca:"cor") ou "marca-texto" (marca:{bg,fg}); devolve a altura usada
   function tituloViral(ctx, slide, o) {
-    var padX = o.pill ? 14 : 0;
-    var t = fitText(ctx, o.upper ? semMarcas(slide.titulo).toUpperCase() : semMarcas(slide.titulo),
-      { size: o.size, min: o.min || 56, weight: o.weight, family: o.family, maxW: o.maxW - padX * 2, maxH: o.maxH, lh: o.lh });
+    var padX = o.pill ? 14 : 0, hl = palavrasDestaque(slide.titulo), lh = o.lh;
+    var txt = o.upper ? semMarcas(slide.titulo).toUpperCase() : semMarcas(slide.titulo);
+    if (o.pill) {   // a caixa do destaque precisa caber entre as linhas: abre a entrelinha só o necessário para ela não encostar no texto de cima
+      ctx.font = o.weight + " 100px " + o.family; ctx.textBaseline = "top";
+      var h100 = ctx.measureText("H"), sobe100 = -100, desce100 = 0;
+      txt.split(/\s+/).forEach(function (w) { if (hl[normPalavra(w)]) { var mw = ctx.measureText(w); sobe100 = Math.max(sobe100, mw.actualBoundingBoxAscent, h100.actualBoundingBoxAscent); desce100 = Math.max(desce100, mw.actualBoundingBoxDescent, h100.actualBoundingBoxDescent); } });
+      if (Object.keys(hl).length) lh = Math.min(1.4, Math.max(lh, (h100.actualBoundingBoxDescent + sobe100 + 10) / 100, (desce100 + h100.actualBoundingBoxAscent + 10) / 100));
+    }
+    var t = fitText(ctx, txt,
+      { size: o.size, min: o.min || 56, weight: o.weight, family: o.family, maxW: o.maxW - padX * 2, maxH: o.maxH, lh: lh });
     ctx.font = o.weight + " " + t.size + "px " + o.family;
-    var hl = palavrasDestaque(slide.titulo), esp = ctx.measureText(" ").width, y0 = o.bottom ? o.y - t.height : o.y;
+    var esp = ctx.measureText(" ").width, y0 = o.bottom ? o.y - t.height : o.y;
     ctx.textBaseline = "top";
+    // a caixa do destaque segue a altura real das letras (em fontes altas, como a Anton, o topo ficava para fora e sumia na cor do fundo);
+    // todas as caixas são pintadas antes do texto, para a caixa de uma linha não cobrir a linha de cima
+    var pecas = [], mH = ctx.measureText("H"), folga = t.size * 0.07;
     t.lines.forEach(function (l, k) {
-      var x = o.x, y = y0 + k * t.size * o.lh;
+      var x = o.x, y = y0 + k * t.size * lh;
       l.split(" ").forEach(function (w) {
-        var ww = ctx.measureText(w).width, on = hl[normPalavra(w)];
-        if (on && o.pill) {
-          ctx.fillStyle = o.pill.bg; rrect(ctx, x, y + t.size * 0.02, ww + padX * 2, t.size * 1.04, 12); ctx.fill();
-          ctx.fillStyle = o.pill.fg; ctx.fillText(w, x + padX, y); x += ww + padX * 2 + esp;
-        } else {
-          ctx.fillStyle = on ? o.hl : o.cor; ctx.fillText(w, x, y); x += ww + esp;
-        }
+        var m = ctx.measureText(w), ww = m.width, on = hl[normPalavra(w)], caixa = on && o.pill;
+        pecas.push({ w: w, x: x, y: y, ww: ww, on: on, caixa: caixa, m: m });
+        x += ww + (caixa ? padX * 2 : 0) + esp;
       });
+    });
+    pecas.forEach(function (p) {
+      if (!p.caixa) return;
+      var sobe = Math.max(p.m.actualBoundingBoxAscent, mH.actualBoundingBoxAscent), desce = Math.max(p.m.actualBoundingBoxDescent, mH.actualBoundingBoxDescent);
+      ctx.fillStyle = o.pill.bg; rrect(ctx, p.x, p.y - sobe - folga, p.ww + padX * 2, sobe + desce + folga * 2, 12); ctx.fill();
+    });
+    pecas.forEach(function (p) {
+      ctx.fillStyle = p.caixa ? o.pill.fg : p.on ? o.hl : o.cor; ctx.fillText(p.w, p.x + (p.caixa ? padX : 0), p.y);
     });
     return { size: t.size, height: t.height, y: y0 };
   }
@@ -982,10 +1003,6 @@
       ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "800 56px " + fam; ctx.fillText(a.user.slice(0, 1).toUpperCase(), x0 + 55, y + 28); ctx.textAlign = "left";
       var arroba = "@" + a.user;   // só o Instagram onde o post sai (sem o nome completo do corretor)
       ctx.fillStyle = "#0F1419"; ctx.font = "800 40px " + fam; ctx.fillText(arroba, x0 + 134, y + 6);
-      var nw = ctx.measureText(arroba).width;
-      ctx.fillStyle = "#1D9BF0"; ctx.beginPath(); ctx.arc(x0 + 134 + nw + 30, y + 30, 18, 0, 7); ctx.fill();   // selo verificado
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath();
-      ctx.moveTo(x0 + 134 + nw + 21, y + 30); ctx.lineTo(x0 + 134 + nw + 28, y + 37); ctx.lineTo(x0 + 134 + nw + 40, y + 22); ctx.stroke();
       if (slide.tag) { ctx.fillStyle = "#536471"; ctx.font = "500 32px " + fam; ctx.fillText(String(slide.tag).toLowerCase(), x0 + 134, y + 58); }
       var yTxt = y + 150, acaoY = cardB - 92, fotoH = bgImg ? (alto ? 560 : 360) : 0, fotoY = acaoY - 28 - fotoH;
       var area = (bgImg ? fotoY - 28 : acaoY - 20) - yTxt;
@@ -1219,6 +1236,7 @@
   }
 
   async function renderSlideJpeg(slide, i, total, tplSlug, bgImg, alto, fonte) {
+    slide = slideNaArte(slide, tplSlug);
     var SLIDE_W = 1080, SLIDE_H = alto ? 1920 : 1350;   // alto = 9:16 (stories/reels)
     var th = SLIDE_THEMES[tplSlug] || SLIDE_THEMES.minimalista;
     var cv = document.createElement("canvas"); cv.width = SLIDE_W; cv.height = SLIDE_H;
@@ -1376,6 +1394,14 @@
   }
 
   var HASHTAGS = "#mercadoimobiliario #imoveis #corretordeimoveis #fortaleza #dicasimobiliarias";
+  // o Instagram aceita no máximo 5 hashtags por post: ficam as 5 primeiras, o resto do texto não muda
+  function limitarHashtags(t, max) {
+    var n = 0;
+    return String(t || "").replace(/(^|[^\S\n])?(#[\p{L}\p{N}_]+)/gu, function (tudo, antes, tag, pos, todo) {
+      if (antes === undefined && pos > 0 && !/\s/.test(todo[pos - 1])) return tudo;   // "#" no meio de um link não conta
+      return ++n <= (max || 5) ? tudo : "";
+    }).replace(/[^\S\n]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+  }
   function legendaPadrao(c) {
     var sl = c.slides || [];
     var leg = c.legenda;
@@ -1385,6 +1411,7 @@
       var cta = sl.length > 1 ? semMarcas(sl[sl.length - 1].corpo || sl[sl.length - 1].titulo) : "";
       leg = [capa ? capa + " 👇" : "", cta, c.origem === "imovel" ? "📲 Fotos e detalhes: link na bio" : "", "📌 Salva pra não perder e manda pra quem precisa ver isso.", HASHTAGS].filter(Boolean).join("\n\n");
     }
+    leg = limitarHashtags(leg, 5);
     return comLinkVitrine() ? leg + "\n\n✨ Criado com a Vitrine — " + LINK_VITRINE : leg;
   }
 
@@ -2284,6 +2311,25 @@
       }
     };
   }
+  // dentro do Instagram/Facebook o Google recusa o login ("navegador não seguro"): lá o cadastro começa pelo e-mail
+  function navegadorDeApp() {
+    var ua = navigator.userAgent || "";
+    return /Instagram|Barcelona/i.test(ua) ? "Instagram" : /FBAN|FBAV|FB_IAB/i.test(ua) ? "Facebook" : "";
+  }
+  // de onde a pessoa veio: link com ?o=ig-bio (ou utm_source), ou a página anterior. Guarda só a primeira origem, por 30 dias, neste aparelho
+  function origemDaVisita() {
+    try {
+      var g = JSON.parse(localStorage.getItem("vitrine-origem") || "null");
+      if (g && g.o && Date.now() - g.t < 30 * 86400000) return g.o;
+      var q = new URLSearchParams(location.search), o = q.get("o") || q.get("utm_source") || "", ref = "";
+      try { ref = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, "") : ""; } catch (e) { }
+      if (!o) o = navegadorDeApp().toLowerCase() || (/instagram\.com$/.test(ref) ? "instagram" : ref && ref !== location.hostname.replace(/^www\./, "") && !/accounts\.google|supabase/.test(ref) ? ref : "");
+      o = String(o).toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 40);
+      if (o) localStorage.setItem("vitrine-origem", JSON.stringify({ o: o, t: Date.now() }));
+      return o;
+    } catch (e) { return ""; }
+  }
+  origemDaVisita();
   var gsiPromessa = null;
   function carregarGsi() {
     if (window.google && google.accounts && google.accounts.id) return Promise.resolve();
@@ -2324,7 +2370,7 @@
   function renderAuthView(errorMsg, noteMsg) {
     if (authMode === "recuperar") { renderRecuperar(errorMsg, noteMsg); return; }
     if (authMode === "nova-senha") { renderNovaSenha(errorMsg); return; }
-    var view = document.getElementById("auth-view");
+    var view = document.getElementById("auth-view"), app = navegadorDeApp();
     view.innerHTML =
       '<div class="auth-shell"><div class="auth-card">' +
       '<button type="button" class="auth-back" id="auth-back">← Conhecer a Vitrine</button>' +
@@ -2336,8 +2382,10 @@
       "</div>" +
       (errorMsg ? '<div class="auth-error">' + escapeHtml(errorMsg) + "</div>" : "") +
       (noteMsg ? '<div class="auth-note">' + escapeHtml(noteMsg) + "</div>" : "") +
+      (app ? '<div class="auth-note">' + (authMode === "signup" ? "Você está no navegador do " + app + ". Crie sua conta com o e-mail aqui embaixo." : "Você está no navegador do " + app + ". Entre com e-mail e senha.") +
+        ' Para usar o Google, toque em <b>⋯</b> no alto da tela e escolha <b>Abrir no navegador</b>.</div>' :
       '<button type="button" class="btn auth-google" id="auth-google"><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>' + (authMode === "signup" ? "Criar conta com Google" : "Entrar com Google") + '</button>' +
-      '<div class="auth-ou"><span>ou com e-mail</span></div>' +
+      '<div class="auth-ou"><span>ou com e-mail</span></div>') +
       '<form id="auth-form">' +
       (authMode === "signup" ? '<label class="auth-field">Nome<input type="text" id="auth-nome" autocomplete="name" required></label>' +
         '<label class="auth-field">Celular (WhatsApp)<input type="tel" id="auth-tel" autocomplete="tel" inputmode="tel" placeholder="(85) 99999-9999" required></label>' +
@@ -5676,6 +5724,9 @@
       var profiles = await DB.select("profiles", "select=*&id=eq." + uid);
       if (!profiles || !profiles.length) throw new Error("perfil não encontrado");
       state.profile = profiles[0];
+      // conta nova criada pelo Google: guarda de onde a pessoa veio (pelo e-mail isso já vai no cadastro)
+      var origemCad = origemDaVisita();
+      if (origemCad && state.profile && state.profile.origem_cadastro === null && Date.now() - new Date(state.profile.created_at).getTime() < 86400000) rpc("registrar_origem", { p_origem: origemCad }).catch(function () { });
       if (precisaCompletarCadastro()) { loading.hidden = true; authView.hidden = false; renderCompletarCadastro(); return; }
       syncMarcaCor();
 

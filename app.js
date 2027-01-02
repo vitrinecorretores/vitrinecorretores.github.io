@@ -835,9 +835,9 @@
     var txt = o.upper ? semMarcas(slide.titulo).toUpperCase() : semMarcas(slide.titulo);
     if (o.pill) {   // a caixa do destaque precisa caber entre as linhas: abre a entrelinha só o necessário para ela não encostar no texto de cima
       ctx.font = o.weight + " 100px " + o.family; ctx.textBaseline = "top";
-      var h100 = ctx.measureText("H"), sobe100 = -100;
-      txt.split(/\s+/).forEach(function (w) { if (hl[normPalavra(w)]) sobe100 = Math.max(sobe100, ctx.measureText(w).actualBoundingBoxAscent, h100.actualBoundingBoxAscent); });
-      if (Object.keys(hl).length) lh = Math.min(1.4, Math.max(lh, (h100.actualBoundingBoxDescent + sobe100 + 10) / 100));
+      var h100 = ctx.measureText("H"), sobe100 = -100, desce100 = 0;
+      txt.split(/\s+/).forEach(function (w) { if (hl[normPalavra(w)]) { var mw = ctx.measureText(w); sobe100 = Math.max(sobe100, mw.actualBoundingBoxAscent, h100.actualBoundingBoxAscent); desce100 = Math.max(desce100, mw.actualBoundingBoxDescent, h100.actualBoundingBoxDescent); } });
+      if (Object.keys(hl).length) lh = Math.min(1.4, Math.max(lh, (h100.actualBoundingBoxDescent + sobe100 + 10) / 100, (desce100 + h100.actualBoundingBoxAscent + 10) / 100));
     }
     var t = fitText(ctx, txt,
       { size: o.size, min: o.min || 56, weight: o.weight, family: o.family, maxW: o.maxW - padX * 2, maxH: o.maxH, lh: lh });

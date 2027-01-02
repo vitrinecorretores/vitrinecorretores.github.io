@@ -1,0 +1,39 @@
+[
+ {
+  "nome": "instagram",
+  "modo": "teste",
+  "google": 0,
+  "aviso": "Você está no navegador do Instagram. Crie sua conta com o e-mail aqui embaixo. Para usar o Google, toque em ⋯ no alto da tela e escolha Abrir no navegador.",
+  "origem": "{\"o\":\"ig-bio\",\"t\":1798881370492}",
+  "erros": []
+ },
+ {
+  "nome": "instagram",
+  "modo": "entrar",
+  "google": 0,
+  "aviso": "Você está no navegador do Instagram. Entre com e-mail e senha. Para usar o Google, toque em ⋯ no alto da tela e escolha Abrir no navegador.",
+  "origem": "{\"o\":\"ig-bio\",\"t\":1798881372326}",
+  "erros": []
+ },
+ {
+  "nome": "safari",
+  "modo": "teste",
+  "google": 1,
+  "aviso": "",
+  "origem": "{\"o\":\"ig-bio\",\"t\":1798881374030}",
+  "erros": []
+ },
+ {
+  "nome": "safari",
+  "modo": "entrar",
+  "google": 1,
+  "aviso": "",
+  "origem": "{\"o\":\"ig-bio\",\"t\":1798881375811}",
+  "erros": []
+ },
+ {
+  "bio": true,
+  "y": 152,
+  "erros": []
+ }
+]

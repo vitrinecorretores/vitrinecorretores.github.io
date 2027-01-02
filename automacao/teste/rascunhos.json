@@ -1,0 +1,140 @@
+[
+ {
+  "id": "1-selic",
+  "slug": "bloco-cor",
+  "fonte": "impacto|limao",
+  "slides": [
+   {
+    "tag": "JUROS",
+    "titulo": "A Selic ficou em *13,75%*",
+    "corpo": "O que dizer pro cliente que está esperando o juro cair?"
+   },
+   {
+    "tag": "O FATO",
+    "titulo": "O Banco Central *não mexeu*",
+    "corpo": "Na última reunião de 2026, em 9 de dezembro, a taxa ficou em 13,75% ao ano. Foi a segunda vez seguida sem mudança."
+   },
+   {
+    "tag": "O QUE MUDA",
+    "titulo": "Cada banco decide *o seu juro*",
+    "corpo": "A taxa do financiamento não muda no mesmo dia que a Selic. Simule de novo antes de prometer parcela."
+   },
+   {
+    "tag": "COPIA E MANDA",
+    "titulo": "Mensagem pronta *pro cliente*",
+    "corpo": "“Oi, [nome]! A Selic ficou em 13,75%. Quer que eu refaça sua simulação pra ver como está a parcela hoje?”"
+   },
+   {
+    "tag": "SUA VEZ",
+    "titulo": "Manda *pro colega*",
+    "corpo": "Aquele que tem cliente esperando o juro cair. Fonte: Copom, reunião de 09/12/2026."
+   }
+  ]
+ },
+ {
+  "id": "2-refiz-cena",
+  "slug": "notas",
+  "fonte": "impacto|amarelo",
+  "slides": [
+   {
+    "tag": "CAPA",
+    "titulo": "Esse anúncio serve pra *qualquer casa*",
+    "corpo": "E por isso ninguém lembra dele."
+   },
+   {
+    "tag": "ANTES",
+    "titulo": "“Casa ampla, ótima localização. Agende sua visita.”",
+    "corpo": "Você já leu esse texto hoje."
+   },
+   {
+    "tag": "O PROBLEMA",
+    "titulo": "Tirou o endereço, podia ser *a casa do vizinho*",
+    "corpo": "Ampla quanto? Ótima pra quê? Quem lê não consegue se imaginar lá dentro."
+   },
+   {
+    "tag": "DEPOIS",
+    "titulo": "“Sábado na piscina, almoço na área gourmet e a sala ali do lado, aberta pra cozinha.”",
+    "corpo": "Agora a pessoa já se vê morando ali."
+   },
+   {
+    "tag": "A REGRA",
+    "titulo": "Troque o elogio por *uma cena*",
+    "corpo": "Em vez de “ótima área de lazer”, conte o que a família faz ali no sábado."
+   },
+   {
+    "tag": "SUA VEZ",
+    "titulo": "Abra seu *último anúncio*",
+    "corpo": "Troque uma palavra vazia por uma cena. E manda pro colega que escreve “excelente localização”."
+   }
+  ]
+ },
+ {
+  "id": "3-minha-casa",
+  "slug": "bloco-cor",
+  "fonte": "impacto|limao",
+  "slides": [
+   {
+    "tag": "JUROS",
+    "titulo": "O juro do Minha Casa *caiu*",
+    "corpo": "Não pra todo mundo. Veja quem do seu WhatsApp entra."
+   },
+   {
+    "tag": "RENDA ATÉ R$ 7.600",
+    "titulo": "De 7,66% para *7%* ao ano",
+    "corpo": "Pra renda de R$ 5.000,01 a R$ 7.600 de quem é cotista do FGTS. Acima disso, até R$ 9.600, continua 7,66%."
+   },
+   {
+    "tag": "CLASSE MÉDIA",
+    "titulo": "De 10% para *9%* ao ano",
+    "corpo": "Pra renda de R$ 9.600,01 a R$ 11.600. Acima disso, até R$ 13 mil, continua 10%."
+   },
+   {
+    "tag": "COPIA E MANDA",
+    "titulo": "Mensagem pronta *pro cliente*",
+    "corpo": "“Oi, [nome]! O juro do Minha Casa Minha Vida caiu pra algumas faixas de renda. Quer que eu veja se você entra?”"
+   },
+   {
+    "tag": "SUA VEZ",
+    "titulo": "Manda *pro colega*",
+    "corpo": "Aquele com cliente que parou na simulação. Fonte: Conselho Curador do FGTS, decisão de 17/12/2026."
+   }
+  ]
+ },
+ {
+  "id": "4-refiz-numero",
+  "slug": "notas",
+  "fonte": "impacto|amarelo",
+  "slides": [
+   {
+    "tag": "CAPA",
+    "titulo": "Esse anúncio não tem *um número*",
+    "corpo": "Só elogio. E elogio todo mundo escreve."
+   },
+   {
+    "tag": "ANTES",
+    "titulo": "“Casa espaçosa, garagem ampla e lazer completo.”",
+    "corpo": "Quantos quartos? Quantos carros? Ninguém sabe."
+   },
+   {
+    "tag": "O PROBLEMA",
+    "titulo": "O cliente pergunta o que *o anúncio devia dizer*",
+    "corpo": "E você digita a mesma resposta no WhatsApp o dia inteiro."
+   },
+   {
+    "tag": "DEPOIS",
+    "titulo": "“232 m², 4 suítes, 4 vagas e piscina com deck de 30 m².”",
+    "corpo": "Quase o mesmo tamanho de texto. Agora dá pra decidir a visita."
+   },
+   {
+    "tag": "A REGRA",
+    "titulo": "Troque o adjetivo por *um número*",
+    "corpo": "Ampla vira metragem. Completo vira lista. Perto vira minutos."
+   },
+   {
+    "tag": "SUA VEZ",
+    "titulo": "Conte os *adjetivos* do seu anúncio",
+    "corpo": "Troque dois por números ainda hoje. E manda pro colega da “garagem ampla”."
+   }
+  ]
+ }
+]

@@ -3,7 +3,7 @@
 import fs from "node:fs"; import http from "node:http"; import path from "node:path";
 import { chromium } from "playwright";
 import { renderizar } from "../marketing/render.mjs";
-import { montarVideo, baixarTrilha } from "../marketing/reels.mjs";
+import { montarVideo, baixarTrilha } from "../marketing/video.mjs";
 const raiz = path.resolve("..");
 fs.mkdirSync("saida", { recursive: true });
 const local = { appJs: path.join(raiz, "app.js"), fotosJs: path.join(raiz, "fotos.js") };
@@ -16,6 +16,10 @@ for (const slug of ["bloco-cor", "manchete", "post-social", "checklist", "minima
 { const j = await renderizar(slides, { slug: "bloco-cor", fonte: "impacto|limao", profile: { id: "x" }, assinaturaStatus: "ativa", igUsername: "vitrinecorretores", alto: true }, local);
   j.forEach((b, i) => fs.writeFileSync(`saida/alto-${i + 1}.jpg`, b));
   for (let t = 0; t < 4; t++) { const trilha = await baixarTrilha("saida", t); const v = montarVideo(j, `saida/reel-${t}.mp4`, trilha); console.log("reel", t, !!trilha, v.segundos); } }
+for (const r of JSON.parse(fs.readFileSync("teste/rascunhos.json", "utf8"))) {
+  const j = await renderizar(r.slides, { slug: r.slug, fonte: r.fonte, profile: { id: "x" }, assinaturaStatus: "ativa", igUsername: "vitrinecorretores" }, local);
+  fs.mkdirSync("saida/r", { recursive: true }); j.forEach((b, i) => fs.writeFileSync(`saida/r/${r.id}-${i + 1}.jpg`, b));
+}
 const tipos = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml" };
 const srv = http.createServer((q, r) => { const f = path.join(raiz, decodeURIComponent(q.url.split("?")[0]).replace(/\/$/, "/index.html")); if (!f.startsWith(raiz) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": tipos[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r); }).listen(8123);
 const b = await chromium.launch(); const rel = [];

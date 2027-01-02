@@ -32,7 +32,7 @@ async function sessao() {
 // trilhas instrumentais próprias da Vitrine (as mesmas do criador de Reels do app): sem direitos autorais
 const TRILHAS = ["animada", "leve", "lofi", "house"];
 const TRILHAS_URL = `${SUPABASE_URL}/storage/v1/object/public/slides-render/${UID}/trilhas/`;
-async function baixarTrilha(dir, semente) {
+export async function baixarTrilha(dir, semente) {
   const id = TRILHAS[semente % TRILHAS.length];
   try {
     const r = await fetch(TRILHAS_URL + id + ".wav");
@@ -138,7 +138,8 @@ async function main() {
   log(`publicado: ${j.permalink || j.media_id}`);
 }
 
-main().catch(async (e) => {
+// só roda quando chamado direto (o teste importa montarVideo sem disparar o robô)
+if (process.argv[1] && path.resolve(process.argv[1]).endsWith(path.join("marketing", "reels.mjs"))) main().catch(async (e) => {
   console.error(e);
   await db.rpc("registrar_alerta", { p_tipo: "agente_reels", p_mensagem: `Agente de Reels falhou: ${String(e.message || e).slice(0, 300)}`, p_origem: "agente-reels" }).then(() => {}, () => {});
   process.exit(1);

@@ -831,17 +831,24 @@
   }
   // título com palavras *destacadas*: cor (marca:"cor") ou "marca-texto" (marca:{bg,fg}); devolve a altura usada
   function tituloViral(ctx, slide, o) {
-    var padX = o.pill ? 14 : 0;
-    var t = fitText(ctx, o.upper ? semMarcas(slide.titulo).toUpperCase() : semMarcas(slide.titulo),
-      { size: o.size, min: o.min || 56, weight: o.weight, family: o.family, maxW: o.maxW - padX * 2, maxH: o.maxH, lh: o.lh });
+    var padX = o.pill ? 14 : 0, hl = palavrasDestaque(slide.titulo), lh = o.lh;
+    var txt = o.upper ? semMarcas(slide.titulo).toUpperCase() : semMarcas(slide.titulo);
+    if (o.pill) {   // a caixa do destaque precisa caber entre as linhas: abre a entrelinha só o necessário para ela não encostar no texto de cima
+      ctx.font = o.weight + " 100px " + o.family; ctx.textBaseline = "top";
+      var h100 = ctx.measureText("H"), sobe100 = -100;
+      txt.split(/\s+/).forEach(function (w) { if (hl[normPalavra(w)]) sobe100 = Math.max(sobe100, ctx.measureText(w).actualBoundingBoxAscent, h100.actualBoundingBoxAscent); });
+      if (Object.keys(hl).length) lh = Math.min(1.4, Math.max(lh, (h100.actualBoundingBoxDescent + sobe100 + 10) / 100));
+    }
+    var t = fitText(ctx, txt,
+      { size: o.size, min: o.min || 56, weight: o.weight, family: o.family, maxW: o.maxW - padX * 2, maxH: o.maxH, lh: lh });
     ctx.font = o.weight + " " + t.size + "px " + o.family;
-    var hl = palavrasDestaque(slide.titulo), esp = ctx.measureText(" ").width, y0 = o.bottom ? o.y - t.height : o.y;
+    var esp = ctx.measureText(" ").width, y0 = o.bottom ? o.y - t.height : o.y;
     ctx.textBaseline = "top";
     // a caixa do destaque segue a altura real das letras (em fontes altas, como a Anton, o topo ficava para fora e sumia na cor do fundo);
     // todas as caixas são pintadas antes do texto, para a caixa de uma linha não cobrir a linha de cima
     var pecas = [], mH = ctx.measureText("H"), folga = t.size * 0.07;
     t.lines.forEach(function (l, k) {
-      var x = o.x, y = y0 + k * t.size * o.lh;
+      var x = o.x, y = y0 + k * t.size * lh;
       l.split(" ").forEach(function (w) {
         var m = ctx.measureText(w), ww = m.width, on = hl[normPalavra(w)], caixa = on && o.pill;
         pecas.push({ w: w, x: x, y: y, ww: ww, on: on, caixa: caixa, m: m });

@@ -1,0 +1,41 @@
+[
+ {
+  "arquivo": "index.html",
+  "http": 200,
+  "igual": true
+ },
+ {
+  "arquivo": "app.js",
+  "http": 200,
+  "igual": true
+ },
+ {
+  "arquivo": "demo.js",
+  "http": 200,
+  "igual": true
+ },
+ {
+  "arquivo": "resultado.js",
+  "http": 200,
+  "igual": true
+ },
+ {
+  "nome": "instagram",
+  "google": 0,
+  "aviso": "Você está no navegador do Instagram. Crie sua conta com o e-mail aqui embaixo. Para usar o Google, toque em ⋯ no alto da tela e escolha Abrir no navegador.",
+  "origem": "{\"o\":\"ig-bio\",\"t\":1798890154502}",
+  "erros": []
+ },
+ {
+  "nome": "safari",
+  "google": 1,
+  "aviso": "",
+  "origem": "{\"o\":\"ig-bio\",\"t\":1798890161809}",
+  "erros": []
+ },
+ {
+  "demo": true,
+  "s": 13,
+  "erros": []
+ }
+]
